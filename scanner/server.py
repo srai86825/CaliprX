@@ -246,19 +246,38 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         if f.is_file() and f.name.endswith(".py")
                     )[:30]
                     py_count = 0
+                    decorator_counts: dict[str, int] = {}
+                    import re as _re
+                    dec_re = _re.compile(r"^\s*@([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)", _re.MULTILINE)
                     for sub in p.rglob("*.py"):
                         parts = sub.parts
-                        if any(skip in parts for skip in ("__pycache__", ".venv", "venv", "node_modules", ".git")):
+                        if any(skip in parts for skip in ("__pycache__", ".venv", "venv", "node_modules", ".git", "dist", "build")):
                             continue
                         py_count += 1
+                        if py_count <= 250:
+                            try:
+                                text = sub.read_text(encoding="utf-8", errors="ignore")
+                                for m in dec_re.finditer(text):
+                                    dname = m.group(1)
+                                    # Skip universal stdlib noise decorators so entrypoints stand out
+                                    if dname in {"property", "staticmethod", "classmethod", "dataclass", "dataclasses.dataclass", "override", "overload", "typing.overload", "abstractmethod", "abc.abstractmethod", "lru_cache", "functools.lru_cache", "field_validator", "model_validator", "validator", "root_validator", "asynccontextmanager", "contextmanager", "cached_property"}:
+                                        continue
+                                    decorator_counts[dname] = decorator_counts.get(dname, 0) + 1
+                            except OSError:
+                                pass
                         if py_count >= 5000:
                             break
+                    detected_decorators = [
+                        {"name": k, "count": v}
+                        for k, v in sorted(decorator_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:25]
+                    ]
                     return self._send_json({
                         "exists": True,
                         "resolved_path": str(p),
                         "suggested_name": p.name,
                         "top_dirs": top_dirs,
                         "top_files": top_files,
+                        "detected_decorators": detected_decorators,
                         "py_files": py_count,
                         "has_dotenv": (p / ".env").exists(),
                     })

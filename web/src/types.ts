@@ -305,6 +305,7 @@ export interface CheckPathResult {
   suggested_name?: string;
   top_dirs?: string[];
   top_files?: string[];
+  detected_decorators?: { name: string; count: number }[];
   py_files?: number;
   has_dotenv?: boolean;
   error?: string;

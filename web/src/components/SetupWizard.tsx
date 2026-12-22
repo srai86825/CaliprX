@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -60,22 +60,37 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleValidatePath() {
+  async function runPathCheck(pathToCheck: string): Promise<CheckPathResult | null> {
+    if (!pathToCheck.trim()) return null;
     setCheckingPath(true);
     setError(null);
     try {
-      const res = await checkTargetPath(targetPath);
+      const res = await checkTargetPath(pathToCheck);
       setPathInfo(res);
       if (res.exists) {
         if (!projectName && res.suggested_name) setProjectName(res.suggested_name);
         if (res.has_dotenv) setEnvFile(`${res.resolved_path}/.env`);
       }
+      return res;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return null;
     } finally {
       setCheckingPath(false);
     }
   }
+
+  async function handleValidatePath() {
+    await runPathCheck(targetPath);
+  }
+
+  // Auto-scan the pre-filled cwd path on open so Step 2 & Step 3 always show real folders, files & decorators!
+  useEffect(() => {
+    if (initialPath.trim() && !pathInfo) {
+      void runPathCheck(initialPath);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function applyProviderPreset(next: typeof provider) {
     setProvider(next);
@@ -447,7 +462,42 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
                   Functions decorated with any of these automatically appear as roots in the Call Tree sidebar.
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                {pathInfo?.detected_decorators && pathInfo.detected_decorators.length > 0 && (
+                  <div className="mt-3">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--teal)' }}>
+                      Detected in your repository (click to toggle)
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {pathInfo.detected_decorators.map(({ name, count }) => {
+                        const active = decorators.includes(name);
+                        return (
+                          <button
+                            key={`det-${name}`}
+                            type="button"
+                            onClick={() =>
+                              setDecorators((prev) =>
+                                prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name],
+                              )
+                            }
+                            style={
+                              active
+                                ? { background: 'var(--critical-soft)', borderColor: 'var(--critical-border)', color: 'var(--critical)' }
+                                : { background: 'var(--surface-sunk)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-code text-[11px]"
+                          >
+                            {active ? '✓ ' : '+ '}@{name}
+                            <span className="opacity-60 text-[10px]">({count})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3 text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                  Selected entry-point decorators ({decorators.length})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   {decorators.map((d) => (
                     <span
                       key={d}
@@ -630,10 +680,17 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
             {!importMode && step < 4 ? (
               <button
                 type="button"
-                disabled={step === 1 && !targetPath.trim()}
-                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                disabled={(step === 1 && !targetPath.trim()) || checkingPath}
+                onClick={async () => {
+                  if (step === 1 && !pathInfo) {
+                    const res = await runPathCheck(targetPath);
+                    if (!res?.exists) return;
+                  }
+                  setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
+                }}
                 className="cm-btn-accent inline-flex items-center gap-1 rounded-md px-4 py-1.5 text-xs"
               >
+                {checkingPath ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 Next <ArrowRight className="h-3.5 w-3.5" />
               </button>
             ) : (
