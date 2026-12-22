@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, EyeOff, FolderX, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, EyeOff, FolderX, Loader2, RefreshCw, X } from 'lucide-react';
 import { previewScan, triggerSync } from '../api';
-import type { AppConfig, PreviewScanResult, ValidationSummary, VersionIndex } from '../types';
+import type { AppConfig, LlmStatus, PreviewScanResult, ValidationSummary, VersionIndex } from '../types';
 
 interface SyncModalProps {
   config: AppConfig;
   open: boolean;
+  autoRun?: boolean;
   onClose: () => void;
   onSynced: (index: VersionIndex, newUuid: string) => void;
   onOpenValidation: () => void;
 }
 
-export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }: SyncModalProps) {
-  const [profile, setProfile] = useState(config.default_profile);
+export function SyncModal({ config, open, autoRun = false, onClose, onSynced, onOpenValidation }: SyncModalProps) {
+  const [profile, setProfile] = useState(config.default_profile || Object.keys(config.profiles)[0] || 'full-repo');
   const [label, setLabel] = useState('');
   const [preview, setPreview] = useState<PreviewScanResult | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -22,6 +23,7 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
     name: string;
     uuid: string;
     validation: ValidationSummary;
+    llmStatus?: LlmStatus;
     files: number;
     symbols: number;
     edges: number;
@@ -32,6 +34,10 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
       setResultSummary(null);
       setError(null);
       setLabel('');
+      return;
+    }
+    if (autoRun) {
+      handleRunSync();
       return;
     }
     let cancelled = false;
@@ -50,7 +56,8 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
     return () => {
       cancelled = true;
     };
-  }, [open, profile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, profile, autoRun]);
 
   if (!open) return null;
 
@@ -64,6 +71,7 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
         name: res.manifest.name,
         uuid: newRef,
         validation: res.validation_summary,
+        llmStatus: res.llm_status,
         files: res.manifest.stats.files,
         symbols: res.manifest.stats.symbols,
         edges: res.manifest.stats.edges,
@@ -108,7 +116,17 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {resultSummary ? (
+          {syncing && autoRun && !resultSummary ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
+              <Loader2 className="h-7 w-7 animate-spin" style={{ color: 'var(--accent)' }} />
+              <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                Scanning repository &amp; validating annotations...
+              </div>
+              <p className="text-xs max-w-sm" style={{ color: 'var(--text-muted)' }}>
+                Building file map, AST call graph, entrypoints, and snapshot UUID.
+              </p>
+            </div>
+          ) : resultSummary ? (
             <div className="space-y-4">
               <div
                 className="rounded-lg p-4"
@@ -127,6 +145,19 @@ export function SyncModal({ config, open, onClose, onSynced, onOpenValidation }:
                   {resultSummary.files} files · {resultSummary.symbols} symbols · {resultSummary.edges} edges
                 </div>
               </div>
+
+              {resultSummary.llmStatus && !resultSummary.llmStatus.configured && (
+                <div
+                  className="flex items-start gap-2 rounded-lg p-3 text-xs"
+                  style={{ background: 'var(--high-soft)', border: '1px solid var(--high-border)', color: 'var(--high)' }}
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Sync completed without AI guide credentials.</strong>{' '}
+                    {resultSummary.llmStatus.message}
+                  </div>
+                </div>
+              )}
 
               <div
                 className="rounded-lg p-4 space-y-2"

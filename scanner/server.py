@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scanner.guide_generator import generate_guide
+from scanner.guide_generator import check_llm_status, generate_guide
 from scanner.ignore import IgnoreMatcher
 from scanner.sync import (
     _collect_paths,
@@ -85,6 +85,32 @@ def _make_handler(config_path: Path, dist_dir: Path):
 
             try:
                 if path == "/api/config":
+                    if not config_path.exists():
+                        return self._send_json({
+                            "needs_setup": True,
+                            "static_mode": False,
+                            "name": "new-project",
+                            "language": "python",
+                            "target_path": "",
+                            "default_profile": "core-only",
+                            "profiles": {},
+                            "layer_rules": [],
+                            "folder_descriptions": {},
+                            "entry_point_decorators": ["app.get", "app.post", "app.put", "app.delete", "router.get", "router.post"],
+                            "defaults": {"priority": "normal", "role": "helper", "layer": "unassigned", "tags": [], "skip_children": False},
+                            "llm": {},
+                            "llm_status": {
+                                "configured": False,
+                                "provider": None,
+                                "model": None,
+                                "api_key_env": "OPENAI_API_KEY",
+                                "message": "Complete setup to configure optional AI credentials.",
+                            },
+                            "ignore_file": str((base_dir / ".docignore").resolve()),
+                            "ignore_text": "",
+                            "ignore_rules": [],
+                            "raw_config": None,
+                        })
                     cfg = load_config(config_path)
                     ignore_path = Path(cfg["ignore_file"])
                     if not ignore_path.is_absolute():
@@ -92,6 +118,8 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     matcher = IgnoreMatcher.from_file(ignore_path)
                     ignore_text = ignore_path.read_text(encoding="utf-8") if ignore_path.exists() else ""
                     return self._send_json({
+                        "needs_setup": False,
+                        "static_mode": False,
                         "name": cfg.get("name"),
                         "language": cfg["language"],
                         "target_path": cfg["target_path"],
@@ -105,6 +133,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                             k: v for k, v in (cfg.get("llm") or {}).items()
                             if "key" not in k.lower() or k.lower().endswith("_env")
                         },
+                        "llm_status": check_llm_status(cfg, base_dir),
                         "ignore_file": str(ignore_path),
                         "ignore_text": ignore_text,
                         "ignore_rules": matcher.raw_rules(),
@@ -112,6 +141,8 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     })
 
                 if path == "/api/versions":
+                    if not config_path.exists():
+                        return self._send_json({"latest_id": None, "latest_uuid": None, "versions": []})
                     cfg = load_config(config_path)
                     return self._send_json(load_version_index(cfg, base_dir))
 
@@ -199,6 +230,34 @@ def _make_handler(config_path: Path, dist_dir: Path):
             parsed = urlparse(self.path)
             try:
                 body = self._read_json_body()
+                if parsed.path == "/api/check-path":
+                    raw_path = str(body.get("path", "")).strip()
+                    if not raw_path:
+                        return self._send_json({"exists": False, "error": "Enter an absolute directory path."})
+                    p = Path(raw_path).expanduser().resolve()
+                    if not p.exists() or not p.is_dir():
+                        return self._send_json({"exists": False, "error": f"Directory not found: {p}"})
+                    top_dirs = sorted(
+                        d.name for d in p.iterdir()
+                        if d.is_dir() and not d.name.startswith(".") and d.name not in {"__pycache__", "node_modules", "venv", "dist", "build"}
+                    )[:30]
+                    py_count = 0
+                    for sub in p.rglob("*.py"):
+                        parts = sub.parts
+                        if any(skip in parts for skip in ("__pycache__", ".venv", "venv", "node_modules", ".git")):
+                            continue
+                        py_count += 1
+                        if py_count >= 5000:
+                            break
+                    return self._send_json({
+                        "exists": True,
+                        "resolved_path": str(p),
+                        "suggested_name": p.name,
+                        "top_dirs": top_dirs,
+                        "py_files": py_count,
+                        "has_dotenv": (p / ".env").exists(),
+                    })
+
                 if parsed.path == "/api/preview-scan":
                     cfg = load_config(config_path)
                     _, preview = _collect_paths(cfg, base_dir, profile_name=body.get("profile"))
@@ -214,6 +273,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     return self._send_json({
                         "manifest": manifest,
                         "validation_summary": validation["summary"],
+                        "llm_status": check_llm_status(cfg, base_dir),
                         "index": load_version_index(cfg, base_dir),
                     })
 
@@ -237,7 +297,17 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     if not isinstance(new_cfg, dict) or not new_cfg.get("target_path"):
                         return self._send_json({"error": "Valid config object with target_path is required"}, 400)
                     config_path.write_text(json.dumps(new_cfg, indent=2) + "\n", encoding="utf-8")
-                    return self._send_json({"ok": True, "config": load_config(config_path)})
+                    if isinstance(body.get("ignore_text"), str):
+                        ignore_path = Path(new_cfg.get("ignore_file", ".docignore"))
+                        if not ignore_path.is_absolute():
+                            ignore_path = (base_dir / ignore_path).resolve()
+                        ignore_path.write_text(body["ignore_text"], encoding="utf-8")
+                    loaded = load_config(config_path)
+                    return self._send_json({
+                        "ok": True,
+                        "config": loaded,
+                        "llm_status": check_llm_status(loaded, base_dir),
+                    })
 
                 if parsed.path == "/api/ignore":
                     text = str(body.get("text", ""))

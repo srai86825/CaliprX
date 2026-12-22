@@ -11,11 +11,12 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { fetchGuide, generateGuideForVersion } from '../api';
-import type { GuideData } from '../types';
+import type { GuideData, LlmStatus } from '../types';
 
 interface GuideViewProps {
   versionId: string;
-  hasLlmConfigured: boolean;
+  llmStatus?: LlmStatus;
+  staticMode?: boolean;
   onPreviewFile: (path: string) => void;
   onOpenDefinition: (symId: string) => void;
   onTraceSymbol: (symId: string) => void;
@@ -41,7 +42,8 @@ function renderInlineCode(text: string): ReactNode[] {
 
 export function GuideView({
   versionId,
-  hasLlmConfigured,
+  llmStatus,
+  staticMode = false,
   onPreviewFile,
   onOpenDefinition,
   onTraceSymbol,
@@ -109,6 +111,25 @@ export function GuideView({
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Generate a structured 3–4 page handbook with TL;DR, end-to-end flow walkthrough, subsystems, entry points, gotchas, and validated deep-links directly to every file and function.
           </p>
+          {!staticMode && llmStatus && !llmStatus.configured && (
+            <div
+              className="flex items-start gap-2 rounded-lg p-3 text-left text-xs"
+              style={{ background: 'var(--high-soft)', border: '1px solid var(--high-border)', color: 'var(--high)' }}
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                <strong>AI credentials missing:</strong> {llmStatus.message}
+              </span>
+            </div>
+          )}
+          {staticMode && (
+            <div
+              className="rounded-lg p-3 text-left text-xs"
+              style={{ background: 'var(--high-soft)', border: '1px solid var(--high-border)', color: 'var(--high)' }}
+            >
+              Static deployment mode: this snapshot was exported without a pre-generated guide. Run <code>guide_generator.py</code> locally with your AI <code>.env</code> credentials before exporting, or connect a backend.
+            </div>
+          )}
           {error && (
             <div
               className="rounded-lg p-3 text-left text-xs"
@@ -117,22 +138,22 @@ export function GuideView({
               {error}
             </div>
           )}
-          <div className="flex items-center justify-center gap-2 pt-2">
-            <button
-              type="button"
-              disabled={generating}
-              onClick={handleGenerate}
-              className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs"
-            >
-              {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {generating ? 'Generating guide...' : 'Generate Guide with LLM'}
-            </button>
-            {!hasLlmConfigured && (
+          {!staticMode && (
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={generating || Boolean(llmStatus && !llmStatus.configured)}
+                onClick={handleGenerate}
+                className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs"
+              >
+                {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {generating ? 'Generating guide...' : 'Generate Guide with LLM'}
+              </button>
               <button type="button" onClick={onOpenConfig} className="cm-btn rounded-md px-3 py-2 text-xs">
                 Configure LLM
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -176,15 +197,17 @@ export function GuideView({
             <div>model: {guide.model}</div>
             <div className="mt-0.5">{new Date(guide.generated_at).toLocaleString()}</div>
           </div>
-          <button
-            type="button"
-            disabled={generating}
-            onClick={handleGenerate}
-            className="cm-btn w-full inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium"
-          >
-            {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            {generating ? 'Regenerating...' : 'Regenerate Guide'}
-          </button>
+          {!staticMode && (
+            <button
+              type="button"
+              disabled={generating || Boolean(llmStatus && !llmStatus.configured)}
+              onClick={handleGenerate}
+              className="cm-btn w-full inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
+            >
+              {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+              {generating ? 'Regenerating...' : 'Regenerate Guide'}
+            </button>
+          )}
         </div>
       </aside>
 

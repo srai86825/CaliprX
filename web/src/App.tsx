@@ -14,6 +14,7 @@ import { FilePreviewModal } from './components/FilePreviewModal';
 import { DefinitionDrawer } from './components/DefinitionDrawer';
 import { GuideView } from './components/GuideView';
 import { ConfigView } from './components/ConfigView';
+import { SetupWizard } from './components/SetupWizard';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -45,6 +46,8 @@ export function App() {
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [syncOpen, setSyncOpen] = useState(false);
+  const [syncAutoRun, setSyncAutoRun] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [previewFilePath, setPreviewFilePath] = useState<string | null>(null);
   const [defSymbolId, setDefSymbolId] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<FileTreeNode | null>(null);
@@ -89,6 +92,11 @@ export function App() {
         if (cancelled) return;
         setConfig(cfg);
         setVersionIndex(idx);
+        if (cfg.needs_setup) {
+          setWizardOpen(true);
+          setLoading(false);
+          return;
+        }
         const latestRef = idx.latest_uuid || idx.latest_id || idx.versions[0]?.uuid || idx.versions[0]?.id || null;
         const parsed = parseRoute(window.location.pathname, window.location.search);
         const resolvedUuid =
@@ -376,14 +384,27 @@ export function App() {
             {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setSyncOpen(true)}
-            className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Sync
-          </button>
+          {config?.static_mode ? (
+            <span
+              className="rounded-md px-2.5 py-1 font-mono-code text-[10px] font-medium uppercase tracking-wider"
+              style={{ background: 'var(--high-soft)', color: 'var(--high)', border: '1px solid var(--high-border)' }}
+              title="Deployed read-only snapshot bundle"
+            >
+              Static Snapshot
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSyncAutoRun(false);
+                setSyncOpen(true);
+              }}
+              className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sync
+            </button>
+          )}
         </div>
       </header>
 
@@ -450,7 +471,8 @@ export function App() {
         ) : route.tab === 'guide' && route.syncUuid ? (
           <GuideView
             versionId={route.syncUuid}
-            hasLlmConfigured={Boolean(config?.llm && Object.keys(config.llm).length > 0)}
+            llmStatus={config?.llm_status}
+            staticMode={Boolean(config?.static_mode)}
             onPreviewFile={(path) => setPreviewFilePath(path)}
             onOpenDefinition={(symId) => setDefSymbolId(symId)}
             onTraceSymbol={(symId) => updateRoute({ tab: 'calls', root: symId, focus: null })}
@@ -464,7 +486,11 @@ export function App() {
               const fresh = await getConfig();
               setConfig(fresh);
             }}
-            onOpenSync={() => setSyncOpen(true)}
+            onOpenSync={(autoRun = false) => {
+              setSyncAutoRun(autoRun);
+              setSyncOpen(true);
+            }}
+            onOpenWizard={() => setWizardOpen(true)}
           />
         ) : (
           <ValidationView
@@ -517,17 +543,38 @@ export function App() {
         />
       )}
 
-      {config && (
+      {config && !config.static_mode && (
         <SyncModal
           config={config}
           open={syncOpen}
-          onClose={() => setSyncOpen(false)}
+          autoRun={syncAutoRun}
+          onClose={() => {
+            setSyncOpen(false);
+            setSyncAutoRun(false);
+          }}
           onSynced={(index, newUuid) => {
             setVersionIndex(index);
             setLoadedUuid(null);
             updateRoute({ syncUuid: newUuid, focus: null });
           }}
           onOpenValidation={() => updateRoute({ tab: 'validation' })}
+        />
+      )}
+
+      {wizardOpen && (
+        <SetupWizard
+          initialPath={config?.target_path || ''}
+          initialName={config?.name && config.name !== 'new-project' ? config.name : ''}
+          onCancel={config && !config.needs_setup ? () => setWizardOpen(false) : undefined}
+          onComplete={async (shouldSync) => {
+            const fresh = await getConfig();
+            setConfig(fresh);
+            setWizardOpen(false);
+            if (shouldSync) {
+              setSyncAutoRun(true);
+              setSyncOpen(true);
+            }
+          }}
         />
       )}
     </div>

@@ -2,6 +2,8 @@
 data/versions/
 data/latest.json
 config.local.json
+.env
+web/public/static-data/
 
 # Node & build output
 web/node_modules/

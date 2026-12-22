@@ -41,6 +41,85 @@ def _load_dotenv_file(path: Path) -> None:
             os.environ[key] = val
 
 
+def check_llm_status(config: dict[str, Any], base_dir: Path) -> dict[str, Any]:
+    """Check whether LLM credentials are available WITHOUT exposing any secret value."""
+    llm_cfg = config.get("llm") or {}
+    _load_dotenv_file(base_dir / ".env")
+    if llm_cfg.get("env_file"):
+        ep = Path(llm_cfg["env_file"])
+        if not ep.is_absolute():
+            ep = (base_dir / ep).resolve()
+        _load_dotenv_file(ep)
+
+    provider = str(llm_cfg.get("provider") or os.getenv("CALLMARK_LLM_PROVIDER") or "").lower().strip()
+    api_key_env = str(llm_cfg.get("api_key_env") or "")
+    base_url_env = str(llm_cfg.get("base_url_env") or "")
+    model = str(llm_cfg.get("model") or os.getenv("CALLMARK_LLM_MODEL") or "")
+
+    if not provider:
+        if os.getenv("AZURE_OPENAI_API_KEY") and os.getenv("AZURE_OPENAI_ENDPOINT"):
+            provider = "azure_openai"
+        elif os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"):
+            provider = "gemini"
+        elif os.getenv("OPENAI_API_KEY"):
+            provider = "openai"
+        elif os.getenv("DEEPSEEK_API_KEY"):
+            provider = "deepseek"
+
+    if not provider:
+        return {
+            "configured": False,
+            "provider": None,
+            "model": model or None,
+            "api_key_env": api_key_env or "OPENAI_API_KEY",
+            "message": "No AI credentials configured. Set an LLM provider in Config and add its API key to .env to generate Architecture Guides.",
+        }
+
+    if provider in {"azure_openai", "azure"}:
+        k_env = api_key_env or "AZURE_OPENAI_API_KEY"
+        u_env = base_url_env or "AZURE_OPENAI_ENDPOINT"
+        has_key = bool(os.getenv(k_env))
+        has_url = bool(llm_cfg.get("base_url") or os.getenv(u_env))
+        ok = has_key and has_url
+        missing = [n for n, present in ((k_env, has_key), (u_env, has_url)) if not present]
+        return {
+            "configured": ok,
+            "provider": provider,
+            "model": model or os.getenv("AZURE_FOUNDRY_BIG_MODEL") or "DeepSeek-V4-Flash",
+            "api_key_env": k_env,
+            "message": "Ready" if ok else f"Missing env variable(s): {', '.join(missing)}. Add them to .env to enable AI Guide generation.",
+        }
+    if provider == "gemini":
+        k_env = api_key_env or ("GOOGLE_API_KEY" if os.getenv("GOOGLE_API_KEY") else "GEMINI_API_KEY")
+        ok = bool(os.getenv(k_env) or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
+        return {
+            "configured": ok,
+            "provider": provider,
+            "model": model or os.getenv("GEMINI_BIG_MODEL") or "gemini-2.5-flash",
+            "api_key_env": k_env,
+            "message": "Ready" if ok else f"Missing env variable '{k_env}'. Add it to .env to enable AI Guide generation.",
+        }
+    if provider == "deepseek":
+        k_env = api_key_env or "DEEPSEEK_API_KEY"
+        ok = bool(os.getenv(k_env))
+        return {
+            "configured": ok,
+            "provider": provider,
+            "model": model or os.getenv("DEEPSEEK_BIG_MODEL") or "deepseek-chat",
+            "api_key_env": k_env,
+            "message": "Ready" if ok else f"Missing env variable '{k_env}'. Add it to .env to enable AI Guide generation.",
+        }
+    k_env = api_key_env or "OPENAI_API_KEY"
+    ok = bool(os.getenv(k_env))
+    return {
+        "configured": ok,
+        "provider": provider,
+        "model": model or "gpt-4o-mini",
+        "api_key_env": k_env,
+        "message": "Ready" if ok else f"Missing env variable '{k_env}'. Add it to .env to enable AI Guide generation.",
+    }
+
+
 def _build_digest(
     manifest: dict[str, Any],
     graph: dict[str, Any],

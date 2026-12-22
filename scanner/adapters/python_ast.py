@@ -439,7 +439,7 @@ class PythonASTAdapter(LanguageAdapter):
                     fq_to_sym_id[f"{mod_name}.{s.qualname}"] = s.id
             file_sym_by_qual[ef.path] = sym_map
 
-        # Resolve package re-exports (e.g. from browser_use.chat_engine import ChatProfiler)
+        # Resolve package re-exports (e.g. from pkg.submod import ServiceClass)
         def resolve_reexport(target_fq: str, depth: int = 0) -> str | None:
             if depth > 4:
                 return None

@@ -1,9 +1,11 @@
 import type {
   AppConfig,
+  CheckPathResult,
   EntryPoint,
   FileTreeNode,
   GraphData,
   GuideData,
+  LlmStatus,
   ManifestData,
   PreviewScanResult,
   SnapshotBundle,
@@ -13,6 +15,12 @@ import type {
   VersionSummary,
 } from './types';
 
+let detectedStaticMode: boolean | null = null;
+
+export function isStaticMode(): boolean {
+  return detectedStaticMode === true;
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
@@ -21,7 +29,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
       const err = await res.json();
       if (err?.error) msg = err.error;
     } catch {
-      // ignore parse failure
+      // ignore
     }
     throw new Error(msg);
   }
@@ -29,20 +37,39 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getConfig(): Promise<AppConfig> {
-  return fetchJson<AppConfig>('/api/config');
+  const envStatic = import.meta.env.VITE_STATIC_MODE === 'true';
+  if (!envStatic) {
+    try {
+      const cfg = await fetchJson<AppConfig>('/api/config');
+      detectedStaticMode = Boolean(cfg.static_mode);
+      return cfg;
+    } catch {
+      // Fallback transparently to bundled static snapshot data (Vercel / GitHub Pages / Netlify)
+    }
+  }
+  const staticCfg = await fetchJson<AppConfig>('/static-data/config.json');
+  detectedStaticMode = true;
+  return { ...staticCfg, static_mode: true };
 }
 
 export async function getVersions(): Promise<VersionIndex> {
+  if (isStaticMode()) {
+    return fetchJson<VersionIndex>('/static-data/versions/index.json');
+  }
   return fetchJson<VersionIndex>('/api/versions');
 }
 
 export async function loadSnapshot(versionId: string): Promise<SnapshotBundle> {
+  const prefix = isStaticMode()
+    ? `/static-data/versions/${encodeURIComponent(versionId)}`
+    : `/api/versions/${encodeURIComponent(versionId)}`;
+  const ext = isStaticMode() ? '.json' : '';
   const [manifest, fileTree, graph, entrypoints, validation] = await Promise.all([
-    fetchJson<ManifestData>(`/api/versions/${encodeURIComponent(versionId)}/manifest`),
-    fetchJson<FileTreeNode>(`/api/versions/${encodeURIComponent(versionId)}/file_tree`),
-    fetchJson<GraphData>(`/api/versions/${encodeURIComponent(versionId)}/graph`),
-    fetchJson<EntryPoint[]>(`/api/versions/${encodeURIComponent(versionId)}/entrypoints`),
-    fetchJson<ValidationReport>(`/api/versions/${encodeURIComponent(versionId)}/validation`),
+    fetchJson<ManifestData>(`${prefix}/manifest${ext}`),
+    fetchJson<FileTreeNode>(`${prefix}/file_tree${ext}`),
+    fetchJson<GraphData>(`${prefix}/graph${ext}`),
+    fetchJson<EntryPoint[]>(`${prefix}/entrypoints${ext}`),
+    fetchJson<ValidationReport>(`${prefix}/validation${ext}`),
   ]);
   return { manifest, fileTree, graph, entrypoints, validation };
 }
@@ -58,7 +85,12 @@ export async function previewScan(profile: string): Promise<PreviewScanResult> {
 export async function triggerSync(
   profile: string,
   name?: string,
-): Promise<{ manifest: ManifestData; validation_summary: ValidationReport['summary']; index: VersionIndex }> {
+): Promise<{
+  manifest: ManifestData;
+  validation_summary: ValidationReport['summary'];
+  llm_status?: LlmStatus;
+  index: VersionIndex;
+}> {
   return fetchJson('/api/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -85,7 +117,10 @@ export async function fetchSourceSnippet(
 }
 
 export async function fetchGuide(versionId: string): Promise<GuideData | null> {
-  const res = await fetch(`/api/versions/${encodeURIComponent(versionId)}/guide`);
+  const url = isStaticMode()
+    ? `/static-data/versions/${encodeURIComponent(versionId)}/guide.json`
+    : `/api/versions/${encodeURIComponent(versionId)}/guide`;
+  const res = await fetch(url);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json() as Promise<GuideData>;
@@ -99,11 +134,14 @@ export async function generateGuideForVersion(versionId: string): Promise<GuideD
   });
 }
 
-export async function saveConfig(configObj: Record<string, unknown>): Promise<{ ok: boolean }> {
-  return fetchJson<{ ok: boolean }>('/api/config', {
+export async function saveConfig(
+  configObj: Record<string, unknown>,
+  ignoreText?: string,
+): Promise<{ ok: boolean; llm_status?: LlmStatus }> {
+  return fetchJson<{ ok: boolean; llm_status?: LlmStatus }>('/api/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ config: configObj }),
+    body: JSON.stringify({ config: configObj, ...(ignoreText !== undefined ? { ignore_text: ignoreText } : {}) }),
   });
 }
 
@@ -112,5 +150,13 @@ export async function saveIgnore(text: string): Promise<{ ok: boolean; errors: s
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
+  });
+}
+
+export async function checkTargetPath(path: string): Promise<CheckPathResult> {
+  return fetchJson<CheckPathResult>('/api/check-path', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
   });
 }

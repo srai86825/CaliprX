@@ -291,7 +291,27 @@ export interface ScanProfile {
   exclude_patterns: string[];
 }
 
+export interface LlmStatus {
+  configured: boolean;
+  provider: string | null;
+  model: string | null;
+  api_key_env: string;
+  message: string;
+}
+
+export interface CheckPathResult {
+  exists: boolean;
+  resolved_path?: string;
+  suggested_name?: string;
+  top_dirs?: string[];
+  py_files?: number;
+  has_dotenv?: boolean;
+  error?: string;
+}
+
 export interface AppConfig {
+  needs_setup?: boolean;
+  static_mode?: boolean;
   name: string;
   language: string;
   target_path: string;
@@ -302,10 +322,11 @@ export interface AppConfig {
   entry_point_decorators?: string[];
   defaults: Record<string, unknown>;
   llm?: Record<string, string>;
+  llm_status?: LlmStatus;
   ignore_file: string;
   ignore_text?: string;
   ignore_rules: { line: number; pattern: string; negated: boolean }[];
-  raw_config?: Record<string, unknown>;
+  raw_config?: Record<string, unknown> | null;
 }
 
 export interface PreviewScanResult {
