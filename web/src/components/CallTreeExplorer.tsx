@@ -121,7 +121,7 @@ export function CallTreeExplorer({
   const relaxed = isQueryRelaxed(query);
 
   const layout = useMemo(() => {
-    if (!activeRoot || viewMode !== 'canvas') return { nodes: [], edges: [], width: 0, height: 0 };
+    if (!activeRoot || viewMode !== 'canvas') return { nodes: [], groups: [], edges: [], width: 0, height: 0 };
     return computeNaryTreeLayout(
       activeRoot,
       graph,
@@ -133,6 +133,40 @@ export function CallTreeExplorer({
     );
   }, [activeRoot, viewMode, graph, adj, query, descendantMatchCounts, expandedKeys, revealedSkipped]);
 
+  // Compute dynamic min/max zoom so all nodes stay comfortably in view and never shrink to dust
+  function getZoomBounds() {
+    const wrap = canvasWrapRef.current;
+    if (!wrap || !layout.width || !layout.height) return { minZoom: 0.45, maxZoom: 1.35, fitZoom: 0.85 };
+    const vw = wrap.clientWidth || 900;
+    const vh = wrap.clientHeight || 600;
+    const pad = 56;
+    const fitZoom = Math.min(1.0, Math.max(0.22, Math.min((vw - pad) / layout.width, (vh - pad) / layout.height)));
+    const minZoom = Number(Math.max(0.22, fitZoom * 0.92).toFixed(2));
+    return { minZoom, maxZoom: 1.35, fitZoom: Number(fitZoom.toFixed(2)) };
+  }
+
+  // Clamp pan so at least a generous portion of the tree bounding box stays inside the viewport
+  function clampPan(nextPan: { x: number; y: number }, z: number): { x: number; y: number } {
+    const wrap = canvasWrapRef.current;
+    if (!wrap || !layout.width || !layout.height) return nextPan;
+    const vw = wrap.clientWidth || 900;
+    const vh = wrap.clientHeight || 600;
+    const tw = layout.width * z;
+    const th = layout.height * z;
+    const keepX = Math.min(200, Math.max(80, tw * 0.35), vw * 0.4);
+    const keepY = Math.min(160, Math.max(70, th * 0.35), vh * 0.4);
+
+    const minX = keepX - tw;
+    const maxX = vw - keepX;
+    const minY = keepY - th;
+    const maxY = vh - keepY;
+
+    return {
+      x: Math.round(Math.min(maxX, Math.max(minX, nextPan.x))),
+      y: Math.round(Math.min(maxY, Math.max(minY, nextPan.y))),
+    };
+  }
+
   // Center root node whenever root switches in canvas view
   useEffect(() => {
     if (viewMode !== 'canvas' || !layout.nodes.length) return;
@@ -140,12 +174,18 @@ export function CallTreeExplorer({
     const rootNode = layout.nodes[0];
     if (!wrap || !rootNode) return;
     const w = wrap.clientWidth || 900;
-    const nextZoom = Math.min(1, Math.max(0.55, w / Math.max(layout.width, 600)));
-    setZoom(Number(nextZoom.toFixed(2)));
-    setPan({
-      x: Math.round(w / 2 - (rootNode.x + rootNode.width / 2) * nextZoom),
-      y: 28,
-    });
+    const { fitZoom } = getZoomBounds();
+    const startZoom = Math.min(0.95, Math.max(fitZoom, 0.72));
+    setZoom(startZoom);
+    setPan(
+      clampPan(
+        {
+          x: Math.round(w / 2 - (rootNode.x + rootNode.width / 2) * startZoom),
+          y: 28,
+        },
+        startZoom,
+      ),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRoot, viewMode]);
 
@@ -154,12 +194,17 @@ export function CallTreeExplorer({
     if (!wrap || !layout.width || !layout.height) return;
     const w = wrap.clientWidth || 900;
     const h = wrap.clientHeight || 600;
-    const z = Math.min(1.05, Math.max(0.12, Math.min((w - 48) / layout.width, (h - 48) / layout.height)));
-    setZoom(Number(z.toFixed(2)));
-    setPan({
-      x: Math.round((w - layout.width * z) / 2),
-      y: Math.max(20, Math.round((h - layout.height * z) / 2)),
-    });
+    const { fitZoom } = getZoomBounds();
+    setZoom(fitZoom);
+    setPan(
+      clampPan(
+        {
+          x: Math.round((w - layout.width * fitZoom) / 2),
+          y: Math.max(20, Math.round((h - layout.height * fitZoom) / 2)),
+        },
+        fitZoom,
+      ),
+    );
   }
 
   // Keep clicked node visually anchored on screen when expanding/collapsing wide subtrees
@@ -172,37 +217,50 @@ export function CallTreeExplorer({
     const dx = (anchor.oldX - nextNode.x) * zoomRef.current;
     const dy = (anchor.oldY - nextNode.y) * zoomRef.current;
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-      setPan((p) => ({ x: p.x + dx, y: p.y + dy }));
+      setPan((p) => clampPan({ x: p.x + dx, y: p.y + dy }, zoomRef.current));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, viewMode]);
 
-  // Attach non-passive wheel listener so Ctrl/Cmd+wheel zoom never triggers passive listener console errors
+  // Re-clamp pan/zoom whenever layout shrinks (e.g. collapsing a subtree or applying a filter)
+  useEffect(() => {
+    if (viewMode !== 'canvas' || !layout.nodes.length) return;
+    const { minZoom, maxZoom } = getZoomBounds();
+    const clampedZ = Math.min(maxZoom, Math.max(minZoom, zoomRef.current));
+    if (clampedZ !== zoomRef.current) setZoom(clampedZ);
+    setPan((p) => clampPan(p, clampedZ));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.width, layout.height, viewMode]);
+
+  // Attach non-passive wheel listener with strict min/max zoom & pan bounds
   useEffect(() => {
     const el = canvasWrapRef.current;
     if (!el || viewMode !== 'canvas') return;
     function onWheel(e: WheelEvent) {
+      e.preventDefault();
+      const { minZoom, maxZoom } = getZoomBounds();
       if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
         const curZoom = zoomRef.current;
         const curPan = panRef.current;
         const factor = e.deltaY < 0 ? 1.1 : 0.9;
-        const nextZoom = Math.min(1.6, Math.max(0.12, curZoom * factor));
+        const nextZoom = Number(Math.min(maxZoom, Math.max(minZoom, curZoom * factor)).toFixed(2));
         const rect = el!.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
-        setPan({
+        const targetPan = {
           x: mx - ((mx - curPan.x) / curZoom) * nextZoom,
           y: my - ((my - curPan.y) / curZoom) * nextZoom,
-        });
-        setZoom(Number(nextZoom.toFixed(2)));
-      } else if (Math.abs(e.deltaX) > 0 || Math.abs(e.deltaY) > 0) {
-        e.preventDefault();
-        setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }));
+        };
+        setZoom(nextZoom);
+        setPan(clampPan(targetPan, nextZoom));
+      } else {
+        setPan((p) => clampPan({ x: p.x - e.deltaX, y: p.y - e.deltaY }, zoomRef.current));
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [viewMode, activeRoot]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, activeRoot, layout.width, layout.height]);
 
   function toggleExpand(key: string, currentNode?: LayoutNode) {
     if (currentNode) {
@@ -284,10 +342,15 @@ export function CallTreeExplorer({
 
   function handleCanvasMouseMove(e: React.MouseEvent) {
     if (!dragRef.current) return;
-    setPan({
-      x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
-      y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
-    });
+    setPan(
+      clampPan(
+        {
+          x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+          y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+        },
+        zoomRef.current,
+      ),
+    );
   }
 
   function handleCanvasMouseUp() {
@@ -1060,7 +1123,7 @@ export function CallTreeExplorer({
             onMouseMove={handleCanvasMouseMove}
             onMouseUp={handleCanvasMouseUp}
             onMouseLeave={handleCanvasMouseUp}
-            className={`canvas-dots relative flex-1 overflow-hidden ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`canvas-dots relative flex-1 overflow-hidden select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
           >
             {/* Transformed N-ary Tree World */}
             <div
@@ -1110,6 +1173,34 @@ export function CallTreeExplorer({
                 })}
               </svg>
 
+              {/* Group Grid Containers (for wide fan-outs >= 6 sibling calls) */}
+              {layout.groups.map((g) => (
+                <div
+                  key={g.key}
+                  style={{
+                    position: 'absolute',
+                    left: g.x,
+                    top: g.y,
+                    width: g.width,
+                    height: g.height,
+                    background: 'var(--surface-sunk)',
+                    border: '1px solid var(--border-strong)',
+                  }}
+                  className="rounded-2xl pointer-events-none"
+                >
+                  <div
+                    className="flex items-center justify-between px-4 h-[30px] font-mono-code text-[10px] font-semibold uppercase tracking-wider"
+                    style={{
+                      color: 'var(--text-muted)',
+                      borderBottom: '1px dashed var(--border)',
+                    }}
+                  >
+                    <span>{g.label}</span>
+                    <span>click any card to inspect or expand</span>
+                  </div>
+                </div>
+              ))}
+
               {/* Node Cards */}
               {layout.nodes.map((node) => renderCanvasNode(node))}
             </div>
@@ -1121,9 +1212,14 @@ export function CallTreeExplorer({
             >
               <button
                 type="button"
-                onClick={() => setZoom((z) => Number(Math.max(0.12, z - 0.1).toFixed(2)))}
+                onClick={() => {
+                  const { minZoom } = getZoomBounds();
+                  const nextZ = Number(Math.max(minZoom, zoom - 0.1).toFixed(2));
+                  setZoom(nextZ);
+                  setPan((p) => clampPan(p, nextZ));
+                }}
                 className="rounded p-1 hover:bg-[var(--surface-hover)]"
-                title="Zoom out"
+                title="Zoom out (clamped to fit tree)"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -1132,7 +1228,12 @@ export function CallTreeExplorer({
               </span>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Number(Math.min(1.6, z + 0.12).toFixed(2)))}
+                onClick={() => {
+                  const { maxZoom } = getZoomBounds();
+                  const nextZ = Number(Math.min(maxZoom, zoom + 0.1).toFixed(2));
+                  setZoom(nextZ);
+                  setPan((p) => clampPan(p, nextZ));
+                }}
                 className="rounded p-1 hover:bg-[var(--surface-hover)]"
                 title="Zoom in"
               >

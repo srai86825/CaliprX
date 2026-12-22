@@ -3,6 +3,7 @@ import type {
   EntryPoint,
   FileTreeNode,
   GraphData,
+  GuideData,
   ManifestData,
   PreviewScanResult,
   SnapshotBundle,
@@ -81,4 +82,35 @@ export async function fetchSourceSnippet(
   const sp = new URLSearchParams({ file, line: String(line) });
   if (endLine) sp.set('end_line', String(endLine));
   return fetchJson<SourceSnippet>(`/api/source?${sp.toString()}`);
+}
+
+export async function fetchGuide(versionId: string): Promise<GuideData | null> {
+  const res = await fetch(`/api/versions/${encodeURIComponent(versionId)}/guide`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<GuideData>;
+}
+
+export async function generateGuideForVersion(versionId: string): Promise<GuideData> {
+  return fetchJson<GuideData>(`/api/versions/${encodeURIComponent(versionId)}/generate-guide`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+}
+
+export async function saveConfig(configObj: Record<string, unknown>): Promise<{ ok: boolean }> {
+  return fetchJson<{ ok: boolean }>('/api/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config: configObj }),
+  });
+}
+
+export async function saveIgnore(text: string): Promise<{ ok: boolean; errors: string[] }> {
+  return fetchJson<{ ok: boolean; errors: string[] }>('/api/ignore', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
 }

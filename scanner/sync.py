@@ -386,6 +386,17 @@ def run_sync(
         "ignored_dirs": preview["ignored_dirs"],
         "ignored_by_docignore_sample": preview["ignored_by_docignore"][:50],
         "ignored_by_profile_sample": preview["ignored_by_profile"][:50],
+        "config_snapshot": {
+            "language": config["language"],
+            "target_path": str(Path(config["target_path"]).expanduser().resolve()),
+            "profile": active_profile,
+            "include_patterns": preview["include_patterns"],
+            "exclude_patterns": preview["exclude_patterns"],
+            "layer_rules": config.get("layer_rules", []),
+            "folder_descriptions": config.get("folder_descriptions", {}),
+            "entry_point_decorators": config.get("entry_point_decorators", []),
+            "defaults": config.get("defaults", {}),
+        },
     }
 
     graph = {

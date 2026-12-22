@@ -230,6 +230,58 @@ export interface ManifestData {
   ignored_dirs: { path: string; rule: string }[];
   ignored_by_docignore_sample: { path: string; rule: string }[];
   ignored_by_profile_sample: string[];
+  config_snapshot?: {
+    language: string;
+    target_path: string;
+    profile: string;
+    include_patterns: string[];
+    exclude_patterns: string[];
+    layer_rules: { pattern: string; layer: string }[];
+    folder_descriptions: Record<string, string>;
+    entry_point_decorators: string[];
+    defaults: Record<string, unknown>;
+  };
+}
+
+export interface GuideRef {
+  label: string;
+  type: 'file' | 'symbol';
+  path: string;
+  symbol_id?: string;
+}
+
+export interface GuideData {
+  title: string;
+  tldr: string;
+  generated_at: string;
+  model: string;
+  snapshot_id: string;
+  snapshot_uuid?: string;
+  snapshot_name: string;
+  architecture_overview: {
+    summary: string;
+    mental_model_bullets: string[];
+  };
+  data_flow_walkthrough: {
+    step: number;
+    title: string;
+    summary: string;
+    refs: GuideRef[];
+  }[];
+  subsystems: {
+    name: string;
+    purpose: string;
+    key_files: { path: string; role?: string; summary: string }[];
+    key_symbols: { symbol_id: string; label: string; why: string }[];
+  }[];
+  entry_points_guide: {
+    symbol_id: string;
+    label: string;
+    summary: string;
+    downstream_highlights: { symbol_id: string; label: string }[];
+  }[];
+  gotchas_and_conventions: string[];
+  reading_order: { order: number; path: string; why: string }[];
 }
 
 export interface ScanProfile {
@@ -246,9 +298,14 @@ export interface AppConfig {
   default_profile: string;
   profiles: Record<string, ScanProfile>;
   layer_rules: { pattern: string; layer: string }[];
+  folder_descriptions?: Record<string, string>;
+  entry_point_decorators?: string[];
   defaults: Record<string, unknown>;
+  llm?: Record<string, string>;
   ignore_file: string;
+  ignore_text?: string;
   ignore_rules: { line: number; pattern: string; negated: boolean }[];
+  raw_config?: Record<string, unknown>;
 }
 
 export interface PreviewScanResult {

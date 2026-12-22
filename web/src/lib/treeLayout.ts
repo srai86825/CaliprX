@@ -15,8 +15,8 @@ export interface LayoutNode {
   isPassThrough: boolean;
   deepMatches: number;
   depth: number;
-  x: number; // left edge
-  y: number; // top edge
+  x: number;
+  y: number;
   width: number;
   height: number;
   parentKey: string | null;
@@ -25,6 +25,20 @@ export interface LayoutNode {
   visibleChildren: number;
   skippedChildren: number;
   isExpanded: boolean;
+  inGroupKey?: string | null;
+}
+
+export interface LayoutGroup {
+  key: string;
+  parentKey: string;
+  label: string;
+  cols: number;
+  rows: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  count: number;
 }
 
 export interface LayoutEdge {
@@ -39,10 +53,12 @@ export interface LayoutEdge {
   inLoop: boolean;
   isCycle: boolean;
   isPassThrough: boolean;
+  isGroupTrunk?: boolean;
 }
 
 export interface TreeLayoutResult {
   nodes: LayoutNode[];
+  groups: LayoutGroup[];
   edges: LayoutEdge[];
   width: number;
   height: number;
@@ -51,17 +67,34 @@ export interface TreeLayoutResult {
 export const NODE_W = 264;
 export const NODE_H = 104;
 export const EXT_NODE_H = 54;
-const H_GAP = 28;
-const V_GAP = 72;
+const H_GAP = 26;
+const V_GAP = 68;
+const GROUP_PAD = 18;
+const GROUP_HEADER_H = 30;
+const GROUP_THRESHOLD = 6; // Pack unexpanded siblings into a compact grid when >= 6
+
+interface GridSpec {
+  groupKey: string;
+  cols: number;
+  rows: number;
+  width: number;
+  height: number;
+  items: TempTree[];
+}
 
 interface TempTree {
   node: LayoutNode;
-  children: TempTree[];
+  expandedChildren: TempTree[];
+  leafGrid: GridSpec | null;
+  directLeafChildren: TempTree[];
   subtreeWidth: number;
+  subtreeHeight: number;
 }
 
 /**
- * Deterministic top-down tidy N-ary tree layout (no overlaps, centered parents).
+ * Smart N-ary tree layout with automatic multi-row grid packing for wide fan-outs.
+ * Prevents 20+ child calls from turning into an unreadable 7,000px horizontal strip.
+ * Any child that IS expanded breaks out into its own dedicated subtree lane.
  */
 export function computeNaryTreeLayout(
   rootId: string,
@@ -94,7 +127,7 @@ export function computeNaryTreeLayout(
           deepMatches: 0,
           depth,
           x: 0,
-          y: depth * (NODE_H + V_GAP),
+          y: 0,
           width: NODE_W,
           height: EXT_NODE_H,
           parentKey,
@@ -104,8 +137,11 @@ export function computeNaryTreeLayout(
           skippedChildren: 0,
           isExpanded: false,
         },
-        children: [],
+        expandedChildren: [],
+        leafGrid: null,
+        directLeafChildren: [],
         subtreeWidth: NODE_W,
+        subtreeHeight: EXT_NODE_H,
       };
     }
 
@@ -147,11 +183,46 @@ export function computeNaryTreeLayout(
       }
     }
 
-    const childrenTotalWidth =
-      childTrees.length > 0
-        ? childTrees.reduce((acc, c) => acc + c.subtreeWidth, 0) + H_GAP * (childTrees.length - 1)
-        : 0;
-    const subtreeWidth = Math.max(NODE_W, childrenTotalWidth);
+    // Separate children that have their own expanded subtrees from compact leaf/collapsed cards
+    const expandedChildren = childTrees.filter((c) => c.expandedChildren.length > 0 || c.leafGrid !== null || c.directLeafChildren.length > 0);
+    const collapsedChildren = childTrees.filter((c) => !expandedChildren.includes(c));
+
+    let leafGrid: GridSpec | null = null;
+    let directLeafChildren: TempTree[] = collapsedChildren;
+
+    if (collapsedChildren.length >= GROUP_THRESHOLD) {
+      const count = collapsedChildren.length;
+      const cols = count <= 8 ? 3 : count <= 16 ? 4 : 4;
+      const rows = Math.ceil(count / cols);
+      const cellH = Math.max(...collapsedChildren.map((c) => c.node.height));
+      const gridW = cols * NODE_W + (cols - 1) * H_GAP + GROUP_PAD * 2;
+      const gridH = rows * cellH + (rows - 1) * 24 + GROUP_PAD * 2 + GROUP_HEADER_H;
+      leafGrid = {
+        groupKey: `grp::${key}`,
+        cols,
+        rows,
+        width: gridW,
+        height: gridH,
+        items: collapsedChildren,
+      };
+      directLeafChildren = [];
+    }
+
+    // Measure total bottom lane width (expanded subtrees + optional leafGrid + small directLeafChildren)
+    const lanes: number[] = [];
+    if (leafGrid) lanes.push(leafGrid.width);
+    for (const ec of expandedChildren) lanes.push(ec.subtreeWidth);
+    for (const dc of directLeafChildren) lanes.push(dc.subtreeWidth);
+
+    const childrenSpan = lanes.length > 0 ? lanes.reduce((a, b) => a + b, 0) + H_GAP * (lanes.length - 1) : 0;
+    const subtreeWidth = Math.max(NODE_W, childrenSpan);
+
+    const laneHeights: number[] = [];
+    if (leafGrid) laneHeights.push(leafGrid.height);
+    for (const ec of expandedChildren) laneHeights.push(ec.subtreeHeight);
+    for (const dc of directLeafChildren) laneHeights.push(dc.subtreeHeight);
+    const maxLaneH = laneHeights.length > 0 ? Math.max(...laneHeights) : 0;
+    const subtreeHeight = NODE_H + (maxLaneH > 0 ? V_GAP + maxLaneH : 0);
 
     return {
       node: {
@@ -163,7 +234,7 @@ export function computeNaryTreeLayout(
         deepMatches,
         depth,
         x: 0,
-        y: depth * (NODE_H + V_GAP),
+        y: 0,
         width: NODE_W,
         height: NODE_H,
         parentKey,
@@ -173,53 +244,114 @@ export function computeNaryTreeLayout(
         skippedChildren: skippedCount,
         isExpanded,
       },
-      children: childTrees,
+      expandedChildren,
+      leafGrid,
+      directLeafChildren,
       subtreeWidth,
+      subtreeHeight,
     };
   }
 
   const rootTree = build(rootId, 0, rootId, null, null, new Set());
-  if (!rootTree) return { nodes: [], edges: [], width: 0, height: 0 };
+  if (!rootTree) return { nodes: [], groups: [], edges: [], width: 0, height: 0 };
 
   const nodes: LayoutNode[] = [];
+  const groups: LayoutGroup[] = [];
   const edges: LayoutEdge[] = [];
   let maxX = 0;
   let maxY = 0;
 
-  function place(tree: TempTree, leftX: number) {
-    const nodeCenter = leftX + tree.subtreeWidth / 2;
-    tree.node.x = nodeCenter - tree.node.width / 2;
+  function place(tree: TempTree, leftX: number, topY: number) {
+    const center = leftX + tree.subtreeWidth / 2;
+    tree.node.x = center - tree.node.width / 2;
+    tree.node.y = topY;
     nodes.push(tree.node);
     maxX = Math.max(maxX, tree.node.x + tree.node.width);
     maxY = Math.max(maxY, tree.node.y + tree.node.height);
 
-    if (tree.children.length === 0) return;
-    const childrenSpan =
-      tree.children.reduce((acc, c) => acc + c.subtreeWidth, 0) + H_GAP * (tree.children.length - 1);
-    let cursor = nodeCenter - childrenSpan / 2;
-    for (const child of tree.children) {
-      place(child, cursor);
-      edges.push({
-        id: `${tree.node.key}->${child.node.key}`,
-        fromKey: tree.node.key,
-        toKey: child.node.key,
-        x1: tree.node.x + tree.node.width / 2,
-        y1: tree.node.y + tree.node.height,
-        x2: child.node.x + child.node.width / 2,
-        y2: child.node.y,
-        awaited: Boolean(child.node.edgeFromParent?.awaited),
-        inLoop: Boolean(child.node.edgeFromParent?.in_loop),
-        isCycle: child.node.isCycle,
-        isPassThrough: child.node.isPassThrough,
-      });
-      cursor += child.subtreeWidth + H_GAP;
+    const lanes: ({ kind: 'grid'; grid: GridSpec } | { kind: 'tree'; tree: TempTree })[] = [];
+    if (tree.leafGrid) lanes.push({ kind: 'grid', grid: tree.leafGrid });
+    for (const ec of tree.expandedChildren) lanes.push({ kind: 'tree', tree: ec });
+    for (const dc of tree.directLeafChildren) lanes.push({ kind: 'tree', tree: dc });
+
+    if (lanes.length === 0) return;
+
+    const totalLaneW =
+      lanes.reduce((acc, l) => acc + (l.kind === 'grid' ? l.grid.width : l.tree.subtreeWidth), 0) +
+      H_GAP * (lanes.length - 1);
+    let cursorX = center - totalLaneW / 2;
+    const childTopY = topY + tree.node.height + V_GAP;
+
+    for (const lane of lanes) {
+      if (lane.kind === 'grid') {
+        const g = lane.grid;
+        groups.push({
+          key: g.groupKey,
+          parentKey: tree.node.key,
+          label: `${g.items.length} calls · ${g.cols}×${g.rows} grid`,
+          cols: g.cols,
+          rows: g.rows,
+          x: cursorX,
+          y: childTopY,
+          width: g.width,
+          height: g.height,
+          count: g.items.length,
+        });
+        // Single clean trunk edge from parent into the top-center of the group container
+        edges.push({
+          id: `${tree.node.key}->${g.groupKey}`,
+          fromKey: tree.node.key,
+          toKey: g.groupKey,
+          x1: tree.node.x + tree.node.width / 2,
+          y1: tree.node.y + tree.node.height,
+          x2: cursorX + g.width / 2,
+          y2: childTopY,
+          awaited: false,
+          inLoop: false,
+          isCycle: false,
+          isPassThrough: false,
+          isGroupTrunk: true,
+        });
+        const cellH = Math.max(...g.items.map((c) => c.node.height));
+        g.items.forEach((item, idx) => {
+          const col = idx % g.cols;
+          const row = Math.floor(idx / g.cols);
+          item.node.x = cursorX + GROUP_PAD + col * (NODE_W + H_GAP);
+          item.node.y = childTopY + GROUP_HEADER_H + GROUP_PAD + row * (cellH + 24);
+          item.node.inGroupKey = g.groupKey;
+          nodes.push(item.node);
+          maxX = Math.max(maxX, item.node.x + item.node.width);
+          maxY = Math.max(maxY, item.node.y + item.node.height);
+        });
+        maxX = Math.max(maxX, cursorX + g.width);
+        maxY = Math.max(maxY, childTopY + g.height);
+        cursorX += g.width + H_GAP;
+      } else {
+        const ct = lane.tree;
+        place(ct, cursorX, childTopY);
+        edges.push({
+          id: `${tree.node.key}->${ct.node.key}`,
+          fromKey: tree.node.key,
+          toKey: ct.node.key,
+          x1: tree.node.x + tree.node.width / 2,
+          y1: tree.node.y + tree.node.height,
+          x2: ct.node.x + ct.node.width / 2,
+          y2: ct.node.y,
+          awaited: Boolean(ct.node.edgeFromParent?.awaited),
+          inLoop: Boolean(ct.node.edgeFromParent?.in_loop),
+          isCycle: ct.node.isCycle,
+          isPassThrough: ct.node.isPassThrough,
+        });
+        cursorX += ct.subtreeWidth + H_GAP;
+      }
     }
   }
 
-  const PAD = 60;
-  place(rootTree, PAD);
+  const PAD = 48;
+  place(rootTree, PAD, PAD);
   return {
     nodes,
+    groups,
     edges,
     width: maxX + PAD,
     height: maxY + PAD,

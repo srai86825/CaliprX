@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FolderTree, GitBranch, Link2, Loader2, Moon, RefreshCw, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Check, FolderTree, GitBranch, Link2, Loader2, Moon, RefreshCw, Settings2, ShieldCheck, Sun } from 'lucide-react';
 import { getConfig, getVersions, loadSnapshot } from './api';
 import { buildAdjacencyIndex, type CallTreeQuery } from './lib/filterGraph';
 import { buildRouteUrl, DEFAULT_ROUTE, parseRoute, pushRoute, type RouteState } from './lib/urlState';
@@ -12,6 +12,8 @@ import { VersionPicker } from './components/VersionPicker';
 import { SyncModal } from './components/SyncModal';
 import { FilePreviewModal } from './components/FilePreviewModal';
 import { DefinitionDrawer } from './components/DefinitionDrawer';
+import { GuideView } from './components/GuideView';
+import { ConfigView } from './components/ConfigView';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -291,7 +293,9 @@ export function App() {
             {([
               { id: 'calls', label: 'Call Tree', icon: GitBranch },
               { id: 'files', label: 'Files & Map', icon: FolderTree },
+              { id: 'guide', label: 'Guide', icon: BookOpen },
               { id: 'validation', label: 'Validation', icon: ShieldCheck },
+              { id: 'config', label: 'Config', icon: Settings2 },
             ] as const).map(({ id, label, icon: Icon }) => {
               const active = route.tab === id;
               return (
@@ -443,6 +447,25 @@ export function App() {
               buildFileUrl={buildFileDetailUrl}
             />
           </div>
+        ) : route.tab === 'guide' && route.syncUuid ? (
+          <GuideView
+            versionId={route.syncUuid}
+            hasLlmConfigured={Boolean(config?.llm && Object.keys(config.llm).length > 0)}
+            onPreviewFile={(path) => setPreviewFilePath(path)}
+            onOpenDefinition={(symId) => setDefSymbolId(symId)}
+            onTraceSymbol={(symId) => updateRoute({ tab: 'calls', root: symId, focus: null })}
+            onOpenConfig={() => updateRoute({ tab: 'config' })}
+          />
+        ) : route.tab === 'config' && config ? (
+          <ConfigView
+            config={config}
+            manifest={snapshot.manifest}
+            onSaved={async () => {
+              const fresh = await getConfig();
+              setConfig(fresh);
+            }}
+            onOpenSync={() => setSyncOpen(true)}
+          />
         ) : (
           <ValidationView
             report={snapshot.validation}

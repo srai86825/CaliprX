@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scanner.guide_generator import generate_guide
 from scanner.ignore import IgnoreMatcher
 from scanner.sync import (
     _collect_paths,
@@ -38,7 +39,7 @@ from scanner.sync import (
 )
 from scanner.validator import build_validation_report
 
-ALLOWED_ARTIFACTS = {"manifest", "file_tree", "graph", "entrypoints", "validation"}
+ALLOWED_ARTIFACTS = {"manifest", "file_tree", "graph", "entrypoints", "validation", "guide"}
 
 
 def _make_handler(config_path: Path, dist_dir: Path):
@@ -53,7 +54,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
 
         def _send_cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
         def _send_json(self, payload: Any, status: int = 200) -> None:
@@ -89,6 +90,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     if not ignore_path.is_absolute():
                         ignore_path = (base_dir / ignore_path).resolve()
                     matcher = IgnoreMatcher.from_file(ignore_path)
+                    ignore_text = ignore_path.read_text(encoding="utf-8") if ignore_path.exists() else ""
                     return self._send_json({
                         "name": cfg.get("name"),
                         "language": cfg["language"],
@@ -96,9 +98,17 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         "default_profile": cfg["default_profile"],
                         "profiles": cfg["profiles"],
                         "layer_rules": cfg["layer_rules"],
+                        "folder_descriptions": cfg.get("folder_descriptions", {}),
+                        "entry_point_decorators": cfg.get("entry_point_decorators", []),
                         "defaults": cfg["defaults"],
+                        "llm": {
+                            k: v for k, v in (cfg.get("llm") or {}).items()
+                            if "key" not in k.lower() or k.lower().endswith("_env")
+                        },
                         "ignore_file": str(ignore_path),
+                        "ignore_text": ignore_text,
                         "ignore_rules": matcher.raw_rules(),
+                        "raw_config": cfg,
                     })
 
                 if path == "/api/versions":
@@ -206,6 +216,38 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         "validation_summary": validation["summary"],
                         "index": load_version_index(cfg, base_dir),
                     })
+
+                if parsed.path.startswith("/api/versions/") and parsed.path.endswith("/generate-guide"):
+                    parts = parsed.path.strip("/").split("/")
+                    if len(parts) == 4:
+                        version_ref = parts[2]
+                        guide = generate_guide(config_path, version_ref=version_ref)
+                        return self._send_json(guide)
+
+                return self._send_json({"error": "Not found"}, 404)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 500)
+
+        def do_PUT(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            try:
+                body = self._read_json_body()
+                if parsed.path == "/api/config":
+                    new_cfg = body.get("config")
+                    if not isinstance(new_cfg, dict) or not new_cfg.get("target_path"):
+                        return self._send_json({"error": "Valid config object with target_path is required"}, 400)
+                    config_path.write_text(json.dumps(new_cfg, indent=2) + "\n", encoding="utf-8")
+                    return self._send_json({"ok": True, "config": load_config(config_path)})
+
+                if parsed.path == "/api/ignore":
+                    text = str(body.get("text", ""))
+                    cfg = load_config(config_path)
+                    ignore_path = Path(cfg["ignore_file"])
+                    if not ignore_path.is_absolute():
+                        ignore_path = (base_dir / ignore_path).resolve()
+                    ignore_path.write_text(text, encoding="utf-8")
+                    matcher = IgnoreMatcher.from_file(ignore_path)
+                    return self._send_json({"ok": True, "rules": matcher.raw_rules(), "errors": matcher.errors})
 
                 return self._send_json({"error": "Not found"}, 404)
             except Exception as exc:

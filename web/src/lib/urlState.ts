@@ -1,6 +1,6 @@
 import type { PriorityLevel } from '../types';
 
-export type AppTab = 'calls' | 'files' | 'validation';
+export type AppTab = 'calls' | 'files' | 'guide' | 'validation' | 'config';
 export type CallViewMode = 'canvas' | 'outline';
 export type ValidationFilter = 'gaps' | 'all' | 'missing_both' | 'doc_only' | 'meta_only';
 
@@ -52,7 +52,13 @@ export function parseRoute(pathname: string, search: string): RouteState {
   if (match) {
     state.syncUuid = decodeURIComponent(match[1]);
     const rawTab = match[2];
-    if (rawTab === 'calls' || rawTab === 'files' || rawTab === 'validation') {
+    if (
+      rawTab === 'calls' ||
+      rawTab === 'files' ||
+      rawTab === 'guide' ||
+      rawTab === 'validation' ||
+      rawTab === 'config'
+    ) {
       state.tab = rawTab;
     }
   }
