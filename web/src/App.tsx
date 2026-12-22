@@ -57,7 +57,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
-      localStorage.setItem('callmark-theme', theme);
+      localStorage.setItem('caliprx-theme', theme);
     } catch {
       // ignore
     }
@@ -235,7 +235,7 @@ export function App() {
     return (
       <div className="flex h-screen items-center justify-center" style={{ background: 'var(--bg)', color: 'var(--text-secondary)' }}>
         <Loader2 className="mr-2 h-5 w-5 animate-spin" style={{ color: 'var(--accent)' }} />
-        Loading callmark...
+        Loading CaliprX...
       </div>
     );
   }
@@ -248,7 +248,7 @@ export function App() {
           style={{ background: 'var(--critical-soft)', border: '1px solid var(--critical-border)' }}
         >
           <h1 className="text-sm font-semibold" style={{ color: 'var(--critical)' }}>
-            Unable to connect to callmark server
+            Unable to connect to CaliprX server
           </h1>
           <p className="text-xs font-mono-code" style={{ color: 'var(--text-secondary)' }}>
             {error}
@@ -277,14 +277,14 @@ export function App() {
         <div className="flex items-center gap-4 min-w-0">
           {/* Brand Mark */}
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="flex h-6 w-6 items-center justify-center rounded-md font-mono-code text-[11px] font-bold"
-              style={{ background: 'var(--accent)', color: 'var(--accent-contrast)' }}
-            >
-              cm
-            </div>
+            <img
+              src="/caliprx-logo.png"
+              alt="CaliprX logo"
+              className="h-6 w-6 rounded-full object-cover shrink-0"
+              style={{ boxShadow: '0 0 0 1px var(--border-strong)' }}
+            />
             <span className="font-mono-code text-sm font-bold tracking-tight" style={{ color: 'var(--text)' }}>
-              callmark
+              CaliprX
             </span>
             {config && (
               <span

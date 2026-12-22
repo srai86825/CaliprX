@@ -1,4 +1,4 @@
-"""Python AST adapter for callmark.
+"""Python AST adapter for CaliprX.
 
 Extracts module docstrings, classes, functions, methods, decorators, import aliases,
 local variable constructor hints, and call sites with await/loop/try/branch context.

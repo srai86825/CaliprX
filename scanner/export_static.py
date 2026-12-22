@@ -1,4 +1,4 @@
-"""Export callmark snapshots into a self-contained static data bundle for Vercel / Netlify / GitHub Pages.
+"""Export CaliprX snapshots into a self-contained static data bundle for Vercel / Netlify / GitHub Pages.
 
 Copies non-secret metadata + snapshot JSONs into `<out_dir>` (default: `web/public/static-data/`)
 so the React UI can run completely serverlessly with zero Python backend required.
@@ -102,7 +102,7 @@ def export_static_bundle(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Export callmark snapshots as a static bundle for Vercel/Netlify/Pages.")
+    parser = argparse.ArgumentParser(description="Export CaliprX snapshots as a static bundle for Vercel/Netlify/Pages.")
     parser.add_argument("--config", "-c", default="config.json", help="Path to config.json")
     parser.add_argument("--out", "-o", default="web/public/static-data", help="Output directory")
     parser.add_argument("--version", "-v", action="append", help="Specific snapshot UUID/ID to export (repeatable)")

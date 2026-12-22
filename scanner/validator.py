@@ -1,4 +1,4 @@
-"""Docstring & @meta validator for callmark.
+"""Docstring & @meta validator for CaliprX.
 
 Audits every scanned file, class, and function/method and reports:
 - Files missing module docstring, missing @meta, or having malformed @meta
@@ -150,7 +150,7 @@ def format_validation_summary(report: dict[str, Any], limit: int = 12) -> str:
     """Render a crisp, human-readable CLI summary of the validation report."""
     s = report["summary"]
     lines = [
-        "=== callmark Validation Summary ===",
+        "=== CaliprX Validation Summary ===",
         f"Files:   {s['files_total']} total | docstring: {s['files_with_docstring']} ({s['file_doc_coverage_pct']}%) | @meta: {s['files_with_meta']} ({s['file_meta_coverage_pct']}%)",
         f"Symbols: {s['symbols_total']} total | docstring: {s['symbols_complete'] + s['symbols_docstring_only']} ({s['symbol_doc_coverage_pct']}%) | @meta: {s['symbols_complete'] + s['symbols_meta_only']} ({s['symbol_meta_coverage_pct']}%)",
         f"Gaps:    {s['symbols_missing_both']} missing both | {s['symbols_docstring_only']} docstring-only | {s['symbols_meta_only']} meta-only | {s['malformed_count']} malformed",

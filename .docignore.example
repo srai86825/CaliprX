@@ -1,4 +1,4 @@
-# .docignore — Regex patterns for files/folders skipped by callmark scans.
+# .docignore — Regex patterns for files/folders skipped by CaliprX scans.
 # Lines starting with # are comments.
 # Prefix a pattern with ! to re-include a previously ignored path.
 # Patterns are matched against POSIX relative paths from target_path.
@@ -9,7 +9,7 @@
 \.egg-info/
 
 # Self & non-source directories
-^callmark/
+^caliprx/
 ^repo_dynamic_documentation/
 
 # Tests & examples (remove if you want to include them)

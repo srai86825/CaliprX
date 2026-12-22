@@ -1,4 +1,4 @@
-"""Snapshot scanner & version manager for callmark.
+"""Snapshot scanner & version manager for CaliprX.
 
 Reads config.json + .docignore, runs the configured language adapter, executes
 validation automatically, and persists an immutable versioned snapshot under:
@@ -459,7 +459,7 @@ def rename_version_by_any(config: dict[str, Any], base_dir: Path, identifier: st
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run callmark repository scan and generate versioned snapshot.")
+    parser = argparse.ArgumentParser(description="Run CaliprX repository scan and generate versioned snapshot.")
     parser.add_argument("--config", "-c", default="config.json", help="Path to config.json")
     parser.add_argument("--profile", "-p", default=None, help="Scan profile name")
     parser.add_argument("--name", "-n", default=None, help="Optional human label for this snapshot version")

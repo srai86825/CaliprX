@@ -1,4 +1,4 @@
-"""Structured LLM architecture guide generator for callmark.
+"""Structured LLM architecture guide generator for CaliprX.
 
 Reads a snapshot's manifest, file_tree, graph, and entrypoints, sends a compact
 structural digest to any configured LLM (Gemini native or OpenAI-compatible such
@@ -51,10 +51,10 @@ def check_llm_status(config: dict[str, Any], base_dir: Path) -> dict[str, Any]:
             ep = (base_dir / ep).resolve()
         _load_dotenv_file(ep)
 
-    provider = str(llm_cfg.get("provider") or os.getenv("CALLMARK_LLM_PROVIDER") or "").lower().strip()
+    provider = str(llm_cfg.get("provider") or os.getenv("CALIPRX_LLM_PROVIDER") or "").lower().strip()
     api_key_env = str(llm_cfg.get("api_key_env") or "")
     base_url_env = str(llm_cfg.get("base_url_env") or "")
-    model = str(llm_cfg.get("model") or os.getenv("CALLMARK_LLM_MODEL") or "")
+    model = str(llm_cfg.get("model") or os.getenv("CALIPRX_LLM_MODEL") or "")
 
     if not provider:
         if os.getenv("AZURE_OPENAI_API_KEY") and os.getenv("AZURE_OPENAI_ENDPOINT"):
@@ -531,10 +531,10 @@ def generate_guide(
     digest = _build_digest(manifest, graph, entrypoints)
 
     # Determine provider & credentials
-    provider = str(llm_cfg.get("provider") or os.getenv("CALLMARK_LLM_PROVIDER") or "").lower().strip()
+    provider = str(llm_cfg.get("provider") or os.getenv("CALIPRX_LLM_PROVIDER") or "").lower().strip()
     api_key_env = str(llm_cfg.get("api_key_env") or "")
     base_url_env = str(llm_cfg.get("base_url_env") or "")
-    model = str(llm_cfg.get("model") or os.getenv("CALLMARK_LLM_MODEL") or "")
+    model = str(llm_cfg.get("model") or os.getenv("CALIPRX_LLM_MODEL") or "")
 
     # Auto-detect if not explicitly specified
     if not provider:
@@ -548,7 +548,7 @@ def generate_guide(
             provider = "deepseek"
         else:
             raise RuntimeError(
-                "No LLM API key configured. Set `llm` in config.json (or CALLMARK_LLM_PROVIDER + API key in .env)."
+                "No LLM API key configured. Set `llm` in config.json (or CALIPRX_LLM_PROVIDER + API key in .env)."
             )
 
     if provider in {"azure_openai", "azure"}:
@@ -596,7 +596,7 @@ def generate_guide(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate structured LLM architecture guide for a callmark snapshot.")
+    parser = argparse.ArgumentParser(description="Generate structured LLM architecture guide for a CaliprX snapshot.")
     parser.add_argument("--config", "-c", default="config.json", help="Path to config.json")
     parser.add_argument("--version", "-v", default=None, help="Snapshot UUID or ID (defaults to latest)")
     args = parser.parse_args()

@@ -33,7 +33,7 @@ function buildFilePrompt(entry: ValidationFileEntry): string {
   for (const m of entry.malformed) {
     missingLines.push(`- L${m.line} MALFORMED @meta: ${m.error}`);
   }
-  return `Annotate \`${entry.path}\` for callmark without changing any runtime logic.
+  return `Annotate \`${entry.path}\` for CaliprX without changing any runtime logic.
 
 Missing items reported by validator:
 ${missingLines.join('\n') || '- All items complete!'}
@@ -182,7 +182,7 @@ export function ValidationView({
           onClick={() =>
             copyPrompt(
               'full',
-              `Use ANNOTATE_PROMPT.md to annotate all gaps reported by callmark validator:\n` +
+              `Use ANNOTATE_PROMPT.md to annotate all gaps reported by CaliprX validator:\n` +
                 `- Files missing both docstring & @meta: ${report.files_missing_both.join(', ') || 'none'}\n` +
                 `- Files missing @meta only: ${report.files_missing_meta_only.length}\n` +
                 `- Symbols missing both: ${s.symbols_missing_both}\n` +

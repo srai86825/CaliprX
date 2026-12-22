@@ -1,8 +1,12 @@
-# callmark
+<p align="center">
+  <img src="./assets/caliprx-logo.png" alt="CaliprX Logo" width="96" height="96" />
+</p>
 
-**Reclaim your mental model of any codebase.**
+<h1 align="center">CaliprX</h1>
 
-`callmark` turns standard Python docstrings, optional inline `@meta` tags, and static AST call graphs into an interactive, shareable workspace:
+<p align="center"><strong>Reclaim your mental model of any codebase.</strong></p>
+
+`CaliprX` turns standard Python docstrings, optional inline `@meta` tags, and static AST call graphs into an interactive, shareable workspace:
 
 - **Interactive N-ary Call Tree Canvas** — Pan/zoom dot-grid canvas with typed `params → returnType` nodes, automatic multi-row grid packing for wide fan-outs (`4×6` grid instead of 7,000px strips), dynamic min/max zoom & clamped pan bounds, ancestor pass-through filtering, and a zero-shift **Outline** view toggle.
 - **IDE File & Folder Map** — Browse module docs, exports, signatures, and coverage dots; click any file name anywhere to open a **File Preview Modal** (with **Open in Detail ↗** in a new tab).
@@ -20,8 +24,8 @@
 Requires **Python 3.10+** (zero third-party Python dependencies) and **Node 18+**.
 
 ```bash
-git clone https://github.com/srai86825/callmark.git
-cd callmark
+git clone https://github.com/srai86825/CaliprX.git
+cd CaliprX
 
 # 1. Build the React UI once
 cd web && npm install && npm run build && cd ..
@@ -67,7 +71,7 @@ python3 scanner/export_static.py --config config.json --out web/public/static-da
 
 ## Deploy a Snapshot to Vercel (Static Bundle)
 
-`callmark` can deploy **any exported sync snapshot** to Vercel (or Netlify / Cloudflare Pages / GitHub Pages) as a zero-backend static web app!
+`CaliprX` can deploy **any exported sync snapshot** to Vercel (or Netlify / Cloudflare Pages / GitHub Pages) as a zero-backend static web app!
 
 1. **Generate an optional Architecture Guide locally first** *(requires your AI credentials in `.env`)*:
    ```bash

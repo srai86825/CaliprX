@@ -1,4 +1,4 @@
-"""Parser and provenance resolver for callmark @meta annotations.
+"""Parser and provenance resolver for CaliprX @meta annotations.
 
 Supports zero-dependency metadata in:
 1. Docstring `@meta` block (preferred):

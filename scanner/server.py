@@ -1,4 +1,4 @@
-"""Zero-dependency local HTTP server for callmark UI.
+"""Zero-dependency local HTTP server for CaliprX UI.
 
 Serves:
 - GET  /api/config                       -> active config, profiles, ignore rules
@@ -45,12 +45,12 @@ ALLOWED_ARTIFACTS = {"manifest", "file_tree", "graph", "entrypoints", "validatio
 def _make_handler(config_path: Path, dist_dir: Path):
     base_dir = config_path.parent
 
-    class CallmarkHandler(SimpleHTTPRequestHandler):
+    class CaliprXHandler(SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, directory=str(dist_dir), **kwargs)
 
         def log_message(self, format: str, *args: Any) -> None:
-            sys.stderr.write(f"[callmark] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+            sys.stderr.write(f"[CaliprX] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
 
         def _send_cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -220,7 +220,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                     return super().do_GET()
 
                 return self._send_json(
-                    {"status": "ok", "message": "callmark API running. Build web/dist or run Vite dev server."},
+                    {"status": "ok", "message": "CaliprX API running. Build web/dist or run Vite dev server."},
                     200,
                 )
             except Exception as exc:
@@ -343,11 +343,11 @@ def _make_handler(config_path: Path, dist_dir: Path):
             except Exception as exc:
                 return self._send_json({"error": str(exc)}, 500)
 
-    return CallmarkHandler
+    return CaliprXHandler
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run callmark local Sync & UI server.")
+    parser = argparse.ArgumentParser(description="Run CaliprX local Sync & UI server.")
     parser.add_argument("--config", "-c", default="config.json", help="Path to config.json")
     parser.add_argument("--port", type=int, default=8765, help="Port to bind (default: 8765)")
     parser.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
@@ -357,7 +357,7 @@ def main() -> int:
     dist_dir = (cfg_path.parent / "web" / "dist").resolve()
     handler = _make_handler(cfg_path, dist_dir)
     server = ThreadingHTTPServer((args.host, args.port), handler)
-    print(f"callmark server listening on http://{args.host}:{args.port} (config: {cfg_path})")
+    print(f"CaliprX server listening on http://{args.host}:{args.port} (config: {cfg_path})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

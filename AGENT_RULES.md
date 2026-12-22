@@ -1,6 +1,6 @@
 # AGENT_RULES.md — Documentation & Call-Graph Metadata Rules
 
-> Drop-in AI agent guidelines for repositories tracked with **callmark**.
+> Drop-in AI agent guidelines for repositories tracked with **CaliprX**.
 > Include or reference this file from your project's `AGENTS.md` / `CLAUDE.md`.
 
 ## Core Contract
@@ -73,4 +73,4 @@ def _slugify(name: str) -> str:
 - **`low`**: Data normalization, formatting, payload shaping, thin wrappers, simple getters.
 - **`noise`**: Logging wrappers, timing hooks, trivial serialization boilerplate, telemetry spans.
 
-> Remember: In the **callmark** UI, filtering by `priority >= high` only hides a `low`/`noise` node if **none** of its descendants match the query. Always annotate real priorities honestly rather than inflating helpers to `high`.
+> Remember: In the **CaliprX** UI, filtering by `priority >= high` only hides a `low`/`noise` node if **none** of its descendants match the query. Always annotate real priorities honestly rather than inflating helpers to `high`.

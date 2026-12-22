@@ -151,10 +151,10 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
 
     const escaped = ignoredDirs.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const ignoreLines = [
-      '# .docignore — Regex patterns skipped by callmark scans.',
+      '# .docignore — Regex patterns skipped by CaliprX scans.',
       escaped.length ? `(^|/)(${escaped.join('|')})/` : '',
       '\\.pyc$',
-      '^callmark/',
+      '^caliprx/',
       '^repo_dynamic_documentation/',
       ...customIgnore.split('\n').map((l) => l.trim()).filter(Boolean),
     ].filter(Boolean);
@@ -191,15 +191,15 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
           style={{ borderBottom: '1px solid var(--border)' }}
         >
           <div className="flex items-center gap-3">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg font-mono-code text-xs font-bold"
-              style={{ background: 'var(--accent)', color: 'var(--accent-contrast)' }}
-            >
-              cm
-            </div>
+            <img
+              src="/caliprx-logo.png"
+              alt="CaliprX logo"
+              className="h-8 w-8 rounded-full object-cover shrink-0"
+              style={{ boxShadow: '0 0 0 1px var(--border-strong)' }}
+            />
             <div>
               <h1 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
-                Set up callmark
+                Set up CaliprX
               </h1>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {importMode ? 'Import an existing config.json' : `Step ${step} of 4 — Configure your repository without writing JSON`}

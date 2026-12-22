@@ -1,4 +1,4 @@
-"""Base language adapter interface for callmark (extensible beyond Python)."""
+"""Base language adapter interface for CaliprX (extensible beyond Python)."""
 
 from __future__ import annotations
 
