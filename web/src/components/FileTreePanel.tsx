@@ -38,13 +38,9 @@ function filterTree(node: FileTreeNode, q: string): FileTreeNode | null {
 }
 
 function CoverageDot({ hasDoc, hasMeta }: { hasDoc?: boolean; hasMeta?: boolean }) {
-  if (hasDoc && hasMeta) {
-    return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title="Module docstring + @meta" />;
-  }
-  if (hasDoc) {
-    return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="Docstring only (missing @meta)" />;
-  }
-  return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" title="Missing module docstring" />;
+  const color = hasDoc && hasMeta ? 'var(--teal)' : hasDoc ? 'var(--high)' : 'var(--critical)';
+  const title = hasDoc && hasMeta ? 'Module docstring + @meta' : hasDoc ? 'Docstring only' : 'Missing docstring';
+  return <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} title={title} />;
 }
 
 export function FileTreePanel({
@@ -83,23 +79,25 @@ export function FileTreePanel({
                 toggleFolder(node.path);
                 onSelectFolder(node);
               }}
-              style={{ paddingLeft: `${depth * 12 + 8}px` }}
-              className={`group flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs transition ${
-                isSelected ? 'bg-indigo-500/20 text-indigo-200' : 'text-zinc-300 hover:bg-zinc-800/70'
-              }`}
+              style={{
+                paddingLeft: `${depth * 12 + 8}px`,
+                background: isSelected ? 'var(--accent-soft)' : undefined,
+                color: isSelected ? 'var(--accent)' : 'var(--text)',
+              }}
+              className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition hover:bg-[var(--surface-hover)]"
             >
               {isOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               )}
               {isOpen ? (
-                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                <FolderOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
               ) : (
-                <Folder className="h-3.5 w-3.5 shrink-0 text-indigo-400/80" />
+                <Folder className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)', opacity: 0.8 }} />
               )}
-              <span className="truncate font-mono-code">{node.name}</span>
-              <span className="ml-auto shrink-0 font-mono-code text-[10px] text-zinc-500">
+              <span className="truncate font-mono-code font-medium">{node.name}</span>
+              <span className="ml-auto shrink-0 font-mono-code text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {node.file_count}
               </span>
             </button>
@@ -115,17 +113,20 @@ export function FileTreePanel({
         key={node.path}
         type="button"
         onClick={() => onSelectFile(node.path)}
-        style={{ paddingLeft: `${depth * 12 + 24}px` }}
-        className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs transition ${
-          isSelected
-            ? 'bg-indigo-500/20 text-indigo-100 ring-1 ring-inset ring-indigo-500/30'
-            : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
-        }`}
+        style={{
+          paddingLeft: `${depth * 12 + 24}px`,
+          background: isSelected ? 'var(--accent-soft)' : undefined,
+          color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
+          boxShadow: isSelected ? 'inset 2px 0 0 var(--accent)' : undefined,
+        }}
+        className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition hover:bg-[var(--surface-hover)]"
       >
-        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-sky-400/80" />
+        <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: isSelected ? 'var(--accent)' : 'var(--sky)' }} />
         <span className="truncate font-mono-code">{node.name}</span>
         <span className="ml-auto flex items-center gap-1.5 shrink-0">
-          <span className="font-mono-code text-[10px] text-zinc-600">{node.symbols_count}</span>
+          <span className="font-mono-code text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            {node.symbols_count}
+          </span>
           <CoverageDot hasDoc={node.has_docstring} hasMeta={node.has_meta} />
         </span>
       </button>
@@ -133,10 +134,13 @@ export function FileTreePanel({
   }
 
   return (
-    <aside className="flex h-full flex-col border-r border-zinc-800 bg-zinc-950/80">
-      <div className="border-b border-zinc-800 p-2.5">
+    <aside
+      className="flex h-full flex-col overflow-hidden"
+      style={{ background: 'var(--surface)', borderRight: '1px solid var(--border)' }}
+    >
+      <div className="p-2.5" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
           <input
             id="file-tree-search"
             name="fileTreeSearch"
@@ -145,22 +149,22 @@ export function FileTreePanel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter files or folders..."
-            className="w-full rounded-md border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-2 text-xs text-zinc-200 placeholder-zinc-500 focus:border-indigo-500/60 focus:outline-none"
+            className="cm-input w-full rounded-md py-1.5 pl-8 pr-2 text-xs"
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-[10px] text-zinc-500 px-0.5">
-          <span>
-            {root.file_count ?? 0} files · {root.symbols_count} symbols
+        <div className="mt-2 flex items-center justify-between text-[10px] px-0.5" style={{ color: 'var(--text-muted)' }}>
+          <span className="font-mono-code">
+            {root.file_count ?? 0} files · {root.symbols_count} syms
           </span>
           <span className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> full
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--teal)' }} /> full
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> doc
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--high)' }} /> doc
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" /> none
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--critical)' }} /> none
             </span>
           </span>
         </div>
@@ -170,7 +174,9 @@ export function FileTreePanel({
         {visibleRoot ? (
           renderNode(visibleRoot, 0)
         ) : (
-          <div className="px-3 py-6 text-center text-xs text-zinc-500">No files match "{search}".</div>
+          <div className="px-3 py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            No files match "{search}".
+          </div>
         )}
       </div>
     </aside>

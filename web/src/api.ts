@@ -6,6 +6,7 @@ import type {
   ManifestData,
   PreviewScanResult,
   SnapshotBundle,
+  SourceSnippet,
   ValidationReport,
   VersionIndex,
   VersionSummary,
@@ -70,4 +71,14 @@ export async function renameVersion(versionId: string, name: string): Promise<Ve
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   });
+}
+
+export async function fetchSourceSnippet(
+  file: string,
+  line: number,
+  endLine?: number,
+): Promise<SourceSnippet> {
+  const sp = new URLSearchParams({ file, line: String(line) });
+  if (endLine) sp.set('end_line', String(endLine));
+  return fetchJson<SourceSnippet>(`/api/source?${sp.toString()}`);
 }

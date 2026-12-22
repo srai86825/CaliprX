@@ -5,15 +5,15 @@ import type { VersionSummary } from '../types';
 
 interface VersionPickerProps {
   versions: VersionSummary[];
-  activeId: string | null;
-  latestId: string | null;
-  onSelect: (id: string) => void;
+  activeUuid: string | null;
+  latestUuid: string | null;
+  onSelect: (uuid: string) => void;
   onRenamed: (updated: VersionSummary) => void;
 }
 
-export function VersionPicker({ versions, activeId, latestId, onSelect, onRenamed }: VersionPickerProps) {
+export function VersionPicker({ versions, activeUuid, latestUuid, onSelect, onRenamed }: VersionPickerProps) {
   const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingUuid, setEditingUuid] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -22,21 +22,21 @@ export function VersionPicker({ versions, activeId, latestId, onSelect, onRename
     function onClick(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false);
-        setEditingId(null);
+        setEditingUuid(null);
       }
     }
     document.addEventListener('mousedown', onClick);
     return () => document.removeEventListener('mousedown', onClick);
   }, [open]);
 
-  const active = versions.find((v) => v.id === activeId) ?? versions[0];
+  const active = versions.find((v) => v.uuid === activeUuid || v.id === activeUuid) ?? versions[0];
 
-  async function saveRename(id: string) {
+  async function saveRename(refKey: string) {
     const trimmed = draftName.trim();
     if (!trimmed) return;
-    const updated = await renameVersion(id, trimmed);
+    const updated = await renameVersion(refKey, trimmed);
     onRenamed(updated);
-    setEditingId(null);
+    setEditingUuid(null);
   }
 
   return (
@@ -44,41 +44,51 @@ export function VersionPicker({ versions, activeId, latestId, onSelect, onRename
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 max-w-xs"
+        className="cm-btn flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs max-w-[260px]"
       >
-        <History className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-        <span className="truncate">{active ? active.name : 'No snapshots'}</span>
-        {active && active.id === latestId && (
-          <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-0.5 font-mono-code text-[9px] text-emerald-300">
+        <History className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+        <span className="truncate font-medium" style={{ color: 'var(--text)' }}>
+          {active ? active.name : 'No snapshots'}
+        </span>
+        {active && (active.uuid === latestUuid || active.id === latestUuid) && (
+          <span
+            className="shrink-0 rounded px-1 py-0.5 font-mono-code text-[9px] font-medium uppercase"
+            style={{ background: 'var(--teal-soft)', color: 'var(--teal)' }}
+          >
             latest
           </span>
         )}
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-9 z-50 w-96 max-w-[90vw] rounded-xl border border-zinc-700 bg-zinc-900 p-2 shadow-2xl shadow-black/60">
-          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div className="cm-pop absolute right-0 top-10 z-50 w-96 max-w-[90vw] rounded-xl p-2">
+          <div
+            className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--text-muted)' }}
+          >
             Scan Snapshots ({versions.length})
           </div>
           <div className="mt-1 max-h-80 overflow-y-auto space-y-1">
             {versions.map((v) => {
-              const isActive = v.id === activeId;
-              const isEditing = editingId === v.id;
+              const refKey = v.uuid || v.id;
+              const isActive = refKey === activeUuid || v.id === activeUuid;
+              const isEditing = editingUuid === refKey;
               return (
                 <div
-                  key={v.id}
+                  key={refKey}
                   onClick={() => {
                     if (!isEditing) {
-                      onSelect(v.id);
+                      onSelect(refKey);
                       setOpen(false);
                     }
                   }}
-                  className={`rounded-lg border p-2.5 transition ${
+                  style={
                     isActive
-                      ? 'border-indigo-500/40 bg-indigo-500/15'
-                      : 'border-transparent hover:border-zinc-800 hover:bg-zinc-800/60 cursor-pointer'
-                  }`}
+                      ? { background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }
+                      : { borderColor: 'transparent' }
+                  }
+                  className="rounded-lg border p-2.5 transition cursor-pointer hover:bg-[var(--surface-hover)]"
                 >
                   {isEditing ? (
                     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -88,22 +98,22 @@ export function VersionPicker({ versions, activeId, latestId, onSelect, onRename
                         value={draftName}
                         onChange={(e) => setDraftName(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveRename(v.id);
-                          if (e.key === 'Escape') setEditingId(null);
+                          if (e.key === 'Enter') saveRename(refKey);
+                          if (e.key === 'Escape') setEditingUuid(null);
                         }}
-                        className="flex-1 rounded border border-indigo-500 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:outline-none"
+                        className="cm-input flex-1 rounded px-2 py-1 text-xs"
                       />
                       <button
                         type="button"
-                        onClick={() => saveRename(v.id)}
-                        className="rounded bg-emerald-600/80 p-1 text-white hover:bg-emerald-500"
+                        onClick={() => saveRename(refKey)}
+                        className="cm-btn-accent rounded p-1"
                       >
                         <Check className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setEditingId(null)}
-                        className="rounded bg-zinc-700 p-1 text-zinc-300 hover:bg-zinc-600"
+                        onClick={() => setEditingUuid(null)}
+                        className="cm-btn rounded p-1"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -112,25 +122,24 @@ export function VersionPicker({ versions, activeId, latestId, onSelect, onRename
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-medium text-zinc-100">{v.name}</span>
-                          {v.id === latestId && (
-                            <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-0.5 font-mono-code text-[9px] text-emerald-300">
+                          <span className="truncate text-xs font-medium" style={{ color: 'var(--text)' }}>
+                            {v.name}
+                          </span>
+                          {(v.uuid === latestUuid || v.id === latestUuid) && (
+                            <span
+                              className="shrink-0 rounded px-1 py-0.5 font-mono-code text-[9px] uppercase"
+                              style={{ background: 'var(--teal-soft)', color: 'var(--teal)' }}
+                            >
                               latest
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-code text-[10px] text-zinc-500">
-                          <span>{v.profile}</span>
-                          <span>·</span>
-                          <span>{new Date(v.created_at).toLocaleString()}</span>
-                          {v.git_commit && (
-                            <>
-                              <span>·</span>
-                              <span>{v.git_commit}</span>
-                            </>
-                          )}
+                        <div className="mt-1 font-mono-code text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                          {v.uuid ? `${v.uuid.slice(0, 8)}… · ` : ''}
+                          {v.profile} · {new Date(v.created_at).toLocaleString()}
+                          {v.git_commit ? ` · ${v.git_commit}` : ''}
                         </div>
-                        <div className="mt-0.5 font-mono-code text-[10px] text-zinc-400">
+                        <div className="mt-0.5 font-mono-code text-[10px]" style={{ color: 'var(--text-secondary)' }}>
                           {v.stats.files} files · {v.stats.symbols} syms · doc {v.coverage.symbol_doc_coverage_pct}% · @meta {v.coverage.symbol_meta_coverage_pct}%
                         </div>
                       </div>
@@ -138,10 +147,11 @@ export function VersionPicker({ versions, activeId, latestId, onSelect, onRename
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setEditingId(v.id);
+                          setEditingUuid(refKey);
                           setDraftName(v.name);
                         }}
-                        className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-200"
+                        className="shrink-0 rounded p-1 hover:bg-[var(--surface-sunk)]"
+                        style={{ color: 'var(--text-muted)' }}
                         title="Rename snapshot"
                       >
                         <Pencil className="h-3 w-3" />

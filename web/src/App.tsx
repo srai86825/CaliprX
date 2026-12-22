@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FolderTree, GitBranch, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, FolderTree, GitBranch, Link2, Loader2, Moon, RefreshCw, ShieldCheck, Sun } from 'lucide-react';
 import { getConfig, getVersions, loadSnapshot } from './api';
-import { buildAdjacencyIndex } from './lib/filterGraph';
+import { buildAdjacencyIndex, type CallTreeQuery } from './lib/filterGraph';
+import { buildRouteUrl, DEFAULT_ROUTE, parseRoute, pushRoute, type RouteState } from './lib/urlState';
 import type { AppConfig, FileTreeNode, SnapshotBundle, VersionIndex, VersionSummary } from './types';
 import { FileTreePanel } from './components/FileTreePanel';
 import { FileDetailView } from './components/FileDetailView';
@@ -9,24 +10,76 @@ import { CallTreeExplorer } from './components/CallTreeExplorer';
 import { ValidationView } from './components/ValidationView';
 import { VersionPicker } from './components/VersionPicker';
 import { SyncModal } from './components/SyncModal';
+import { FilePreviewModal } from './components/FilePreviewModal';
+import { DefinitionDrawer } from './components/DefinitionDrawer';
 
-type Tab = 'files' | 'calls' | 'validation';
+type ThemeMode = 'light' | 'dark';
+
+function readInitialTheme(): ThemeMode {
+  const attr = document.documentElement.getAttribute('data-theme');
+  return attr === 'dark' ? 'dark' : 'light';
+}
+
+function findFolderNode(node: FileTreeNode, path: string): FileTreeNode | null {
+  if (node.type === 'folder' && node.path === path) return node;
+  for (const child of node.children ?? []) {
+    if (child.type === 'folder') {
+      const hit = findFolderNode(child, path);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 export function App() {
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [versionIndex, setVersionIndex] = useState<VersionIndex>({ latest_id: null, versions: [] });
-  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
+  const [versionIndex, setVersionIndex] = useState<VersionIndex>({ latest_id: null, latest_uuid: null, versions: [] });
+  const [route, setRoute] = useState<RouteState>(() => parseRoute(window.location.pathname, window.location.search));
   const [snapshot, setSnapshot] = useState<SnapshotBundle | null>(null);
+  const [loadedUuid, setLoadedUuid] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const [tab, setTab] = useState<Tab>('calls');
-  const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
-  const [selectedFolder, setSelectedFolder] = useState<FileTreeNode | null>(null);
-  const [callRootId, setCallRootId] = useState<string | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [previewFilePath, setPreviewFilePath] = useState<string | null>(null);
+  const [defSymbolId, setDefSymbolId] = useState<string | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<FileTreeNode | null>(null);
+  const bootedRef = useRef(false);
 
+  // Sync theme attribute + localStorage
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('callmark-theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  // Listen to browser back/forward navigation
+  useEffect(() => {
+    function onPop() {
+      setRoute(parseRoute(window.location.pathname, window.location.search));
+    }
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Helper to update route state & push/replace URL
+  function updateRoute(patch: Partial<RouteState>, replace = false) {
+    setRoute((prev) => {
+      const next = { ...prev, ...patch };
+      pushRoute(next, replace);
+      return next;
+    });
+  }
+
+  // Initial boot: fetch config + version list
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
     let cancelled = false;
     async function boot() {
       try {
@@ -34,20 +87,24 @@ export function App() {
         if (cancelled) return;
         setConfig(cfg);
         setVersionIndex(idx);
-        const startId = idx.latest_id ?? idx.versions[0]?.id ?? null;
-        setActiveVersionId(startId);
-        if (startId) {
-          const bundle = await loadSnapshot(startId);
-          if (cancelled) return;
-          setSnapshot(bundle);
-          setCallRootId(bundle.entrypoints[0]?.id ?? null);
-          const firstFile = Object.keys(bundle.graph.files)[0] ?? null;
-          setSelectedFilePath(firstFile);
+        const latestRef = idx.latest_uuid || idx.latest_id || idx.versions[0]?.uuid || idx.versions[0]?.id || null;
+        const parsed = parseRoute(window.location.pathname, window.location.search);
+        const resolvedUuid =
+          parsed.syncUuid && parsed.syncUuid !== 'latest'
+            ? (idx.versions.find((v) => v.uuid === parsed.syncUuid || v.id === parsed.syncUuid)?.uuid || parsed.syncUuid)
+            : latestRef;
+        if (resolvedUuid) {
+          const nextRoute: RouteState = { ...parsed, syncUuid: resolvedUuid };
+          setRoute(nextRoute);
+          pushRoute(nextRoute, true);
+        } else {
+          setLoading(false);
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+          setLoading(false);
+        }
       }
     }
     boot();
@@ -56,31 +113,78 @@ export function App() {
     };
   }, []);
 
-  async function switchVersion(versionId: string) {
-    setActiveVersionId(versionId);
+  // Fetch snapshot whenever route.syncUuid changes
+  useEffect(() => {
+    if (!route.syncUuid || route.syncUuid === loadedUuid) return;
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    try {
-      const bundle = await loadSnapshot(versionId);
-      setSnapshot(bundle);
-      setCallRootId((prev) =>
-        prev && bundle.graph.symbols[prev] ? prev : bundle.entrypoints[0]?.id ?? null,
-      );
-      setSelectedFilePath((prev) =>
-        prev && bundle.graph.files[prev] ? prev : Object.keys(bundle.graph.files)[0] ?? null,
-      );
-      setSelectedFolder(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
+    loadSnapshot(route.syncUuid)
+      .then((bundle) => {
+        if (cancelled) return;
+        setSnapshot(bundle);
+        setLoadedUuid(route.syncUuid);
+        setRoute((prev) => {
+          const next = { ...prev };
+          if (!next.root || !bundle.graph.symbols[next.root]) {
+            next.root = bundle.entrypoints[0]?.id ?? Object.keys(bundle.graph.symbols)[0] ?? null;
+          }
+          if (!next.path) {
+            next.path = Object.keys(bundle.graph.files)[0] ?? null;
+          }
+          pushRoute(next, true);
+          return next;
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [route.syncUuid, loadedUuid]);
+
+  const adj = useMemo(() => (snapshot ? buildAdjacencyIndex(snapshot.graph) : null), [snapshot]);
+
+  const callQuery: CallTreeQuery = useMemo(
+    () => ({
+      minPriority: route.minPriority,
+      search: route.q,
+      role: route.role,
+      layer: route.layer,
+      tag: route.tag,
+      showExternal: route.ext,
+      maxDepth: route.depth,
+    }),
+    [route.minPriority, route.q, route.role, route.layer, route.tag, route.ext, route.depth],
+  );
+
+  function handleQueryChange(patch: Partial<CallTreeQuery>) {
+    updateRoute({
+      ...(patch.minPriority !== undefined ? { minPriority: patch.minPriority } : {}),
+      ...(patch.search !== undefined ? { q: patch.search } : {}),
+      ...(patch.role !== undefined ? { role: patch.role } : {}),
+      ...(patch.layer !== undefined ? { layer: patch.layer } : {}),
+      ...(patch.tag !== undefined ? { tag: patch.tag } : {}),
+      ...(patch.showExternal !== undefined ? { ext: patch.showExternal } : {}),
+      ...(patch.maxDepth !== undefined ? { depth: patch.maxDepth } : {}),
+    });
   }
 
-  const adj = useMemo(
-    () => (snapshot ? buildAdjacencyIndex(snapshot.graph) : null),
-    [snapshot],
-  );
+  function handleResetQuery() {
+    updateRoute({
+      minPriority: DEFAULT_ROUTE.minPriority,
+      q: '',
+      role: 'all',
+      layer: 'all',
+      tag: '',
+      ext: false,
+      depth: DEFAULT_ROUTE.depth,
+    });
+  }
 
   function handleRenamed(updated: VersionSummary) {
     setVersionIndex((prev) => ({
@@ -89,21 +193,38 @@ export function App() {
     }));
   }
 
-  function handleOpenFile(path: string) {
-    setSelectedFilePath(path);
-    setSelectedFolder(null);
-    setTab('files');
+  function buildFileDetailUrl(filePath: string): string {
+    return buildRouteUrl({
+      ...DEFAULT_ROUTE,
+      syncUuid: route.syncUuid,
+      tab: 'files',
+      path: filePath,
+    });
   }
 
-  function handleOpenCallTree(symbolId: string) {
-    setCallRootId(symbolId);
-    setTab('calls');
+  function buildSymbolShareUrl(rootId: string, focusId: string | null): string {
+    return buildRouteUrl({
+      ...route,
+      tab: 'calls',
+      root: rootId,
+      focus: focusId,
+    });
+  }
+
+  async function copyCurrentUrl() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1600);
+    } catch {
+      // ignore
+    }
   }
 
   if (loading && !snapshot) {
     return (
-      <div className="flex h-screen items-center justify-center bg-zinc-950 text-zinc-400">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+      <div className="flex h-screen items-center justify-center" style={{ background: 'var(--bg)', color: 'var(--text-secondary)' }}>
+        <Loader2 className="mr-2 h-5 w-5 animate-spin" style={{ color: 'var(--accent)' }} />
         Loading callmark...
       </div>
     );
@@ -111,84 +232,100 @@ export function App() {
 
   if (error && !snapshot) {
     return (
-      <div className="flex h-screen items-center justify-center bg-zinc-950 p-6">
-        <div className="max-w-md rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-2">
-          <h1 className="text-sm font-semibold text-rose-200">Unable to connect to callmark server</h1>
-          <p className="text-xs text-rose-300/80 font-mono-code">{error}</p>
+      <div className="flex h-screen items-center justify-center p-6" style={{ background: 'var(--bg)' }}>
+        <div
+          className="max-w-md rounded-xl p-6 text-center space-y-2"
+          style={{ background: 'var(--critical-soft)', border: '1px solid var(--critical-border)' }}
+        >
+          <h1 className="text-sm font-semibold" style={{ color: 'var(--critical)' }}>
+            Unable to connect to callmark server
+          </h1>
+          <p className="text-xs font-mono-code" style={{ color: 'var(--text-secondary)' }}>
+            {error}
+          </p>
         </div>
       </div>
     );
   }
 
-  const selectedFile = selectedFilePath && snapshot ? snapshot.graph.files[selectedFilePath] ?? null : null;
+  const activeFile = snapshot && route.path ? snapshot.graph.files[route.path] ?? null : null;
+  const activeFolder =
+    snapshot && !activeFile && route.path
+      ? findFolderNode(snapshot.fileTree, route.path) ?? selectedFolder
+      : selectedFolder;
+  const previewFile = snapshot && previewFilePath ? snapshot.graph.files[previewFilePath] ?? null : null;
+  const defSymbol = snapshot && defSymbolId ? snapshot.graph.symbols[defSymbolId] ?? null : null;
+  const latestUuid = versionIndex.latest_uuid || versionIndex.latest_id;
 
   return (
-    <div className="flex h-screen flex-col bg-zinc-950 text-zinc-100 overflow-hidden">
+    <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       {/* Top Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-zinc-800 bg-zinc-950 px-4">
+      <header
+        className="flex h-12 shrink-0 items-center justify-between gap-3 px-4"
+        style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}
+      >
         <div className="flex items-center gap-4 min-w-0">
+          {/* Brand Mark */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-600 text-xs font-bold text-white">
+            <div
+              className="flex h-6 w-6 items-center justify-center rounded-md font-mono-code text-[11px] font-bold"
+              style={{ background: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
               cm
             </div>
-            <span className="font-mono-code text-sm font-semibold tracking-tight text-zinc-100">
+            <span className="font-mono-code text-sm font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               callmark
             </span>
             {config && (
-              <span className="hidden sm:inline rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono-code text-[10px] text-zinc-400">
+              <span
+                className="hidden md:inline rounded px-1.5 py-0.5 font-mono-code text-[10px]"
+                style={{ background: 'var(--surface-sunk)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
+              >
                 {config.name} · {config.language}
               </span>
             )}
           </div>
 
+          {/* Primary Tabs */}
           <nav className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setTab('calls')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                tab === 'calls'
-                  ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-inset ring-indigo-500/30'
-                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
-              }`}
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              Call Tree
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('files')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                tab === 'files'
-                  ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-inset ring-indigo-500/30'
-                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
-              }`}
-            >
-              <FolderTree className="h-3.5 w-3.5" />
-              Files &amp; Map
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('validation')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                tab === 'validation'
-                  ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-inset ring-indigo-500/30'
-                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Validation
-              {snapshot && (
-                <span className="rounded bg-zinc-800 px-1 py-0.5 font-mono-code text-[9px] text-zinc-300">
-                  {snapshot.validation.summary.symbol_meta_coverage_pct.toFixed(0)}%
-                </span>
-              )}
-            </button>
+            {([
+              { id: 'calls', label: 'Call Tree', icon: GitBranch },
+              { id: 'files', label: 'Files & Map', icon: FolderTree },
+              { id: 'validation', label: 'Validation', icon: ShieldCheck },
+            ] as const).map(({ id, label, icon: Icon }) => {
+              const active = route.tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => updateRoute({ tab: id })}
+                  style={
+                    active
+                      ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
+                      : { color: 'var(--text-secondary)', borderColor: 'transparent' }
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--surface-hover)]"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                  {id === 'validation' && snapshot && (
+                    <span
+                      className="rounded px-1 py-0.5 font-mono-code text-[9px] leading-none"
+                      style={{ background: 'var(--surface-sunk)', color: 'var(--text-secondary)' }}
+                    >
+                      {snapshot.validation.summary.symbol_meta_coverage_pct.toFixed(0)}%
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
+        {/* Right Controls */}
         <div className="flex items-center gap-2 shrink-0">
           {snapshot && (
-            <div className="hidden lg:flex items-center gap-2 mr-1 font-mono-code text-[10px] text-zinc-500">
+            <div className="hidden xl:flex items-center gap-2 mr-1 font-mono-code text-[10px]" style={{ color: 'var(--text-muted)' }}>
               <span>{snapshot.manifest.stats.files}f</span>
               <span>·</span>
               <span>{snapshot.manifest.stats.symbols}s</span>
@@ -205,16 +342,40 @@ export function App() {
 
           <VersionPicker
             versions={versionIndex.versions}
-            activeId={activeVersionId}
-            latestId={versionIndex.latest_id}
-            onSelect={switchVersion}
+            activeUuid={route.syncUuid}
+            latestUuid={latestUuid}
+            onSelect={(uuid) => updateRoute({ syncUuid: uuid, focus: null })}
             onRenamed={handleRenamed}
           />
 
           <button
             type="button"
+            onClick={copyCurrentUrl}
+            className="cm-btn inline-flex h-8 w-8 items-center justify-center rounded-md"
+            title="Copy shareable URL for this exact view"
+            aria-label="Copy shareable URL"
+          >
+            {copiedUrl ? (
+              <Check className="h-3.5 w-3.5" style={{ color: 'var(--teal)' }} />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            className="cm-btn inline-flex h-8 w-8 items-center justify-center rounded-md"
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            aria-label="Toggle color theme"
+          >
+            {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSyncOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500"
+            className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Sync
@@ -226,66 +387,124 @@ export function App() {
       <main className="flex-1 min-h-0 overflow-hidden">
         {!snapshot || !adj ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center p-6">
-            <p className="text-sm text-zinc-300">No snapshots yet.</p>
+            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>No snapshots yet.</p>
             <button
               type="button"
               onClick={() => setSyncOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Run First Sync
             </button>
           </div>
-        ) : tab === 'calls' ? (
+        ) : route.tab === 'calls' ? (
           <CallTreeExplorer
             graph={snapshot.graph}
             adj={adj}
             entrypoints={snapshot.entrypoints}
-            rootId={callRootId}
-            onSelectRoot={setCallRootId}
-            onOpenFile={handleOpenFile}
+            rootId={route.root}
+            focusId={route.focus}
+            viewMode={route.view}
+            query={callQuery}
+            onQueryChange={handleQueryChange}
+            onResetQuery={handleResetQuery}
+            onViewModeChange={(view) => updateRoute({ view })}
+            onSelectRoot={(root) => updateRoute({ root, focus: null })}
+            onFocusChange={(focus) => updateRoute({ focus }, true)}
+            onPreviewFile={(path) => setPreviewFilePath(path)}
+            onOpenDefinition={(symId) => setDefSymbolId(symId)}
+            buildShareUrl={buildSymbolShareUrl}
           />
-        ) : tab === 'files' ? (
-          <div className="grid h-full grid-cols-[280px_1fr] overflow-hidden">
+        ) : route.tab === 'files' ? (
+          <div className="grid h-full grid-cols-[276px_1fr] overflow-hidden">
             <FileTreePanel
               root={snapshot.fileTree}
-              selectedPath={selectedFile ? selectedFile.path : selectedFolder?.path ?? null}
-              selectedType={selectedFile ? 'file' : 'folder'}
+              selectedPath={activeFile ? activeFile.path : activeFolder?.path ?? null}
+              selectedType={activeFile ? 'file' : 'folder'}
               onSelectFile={(path) => {
-                setSelectedFilePath(path);
                 setSelectedFolder(null);
+                updateRoute({ path });
               }}
               onSelectFolder={(node) => {
-                setSelectedFilePath(null);
                 setSelectedFolder(node);
+                updateRoute({ path: node.path });
               }}
             />
             <FileDetailView
-              selectedFile={selectedFile}
-              selectedFolder={selectedFolder}
+              selectedFile={activeFile}
+              selectedFolder={activeFolder}
               graph={snapshot.graph}
               adj={adj}
               onSelectFile={(path) => {
-                setSelectedFilePath(path);
                 setSelectedFolder(null);
+                updateRoute({ path });
               }}
-              onOpenCallTree={handleOpenCallTree}
+              onOpenCallTree={(symbolId) => updateRoute({ tab: 'calls', root: symbolId, focus: null })}
+              onOpenDefinition={(symbolId) => setDefSymbolId(symbolId)}
+              buildFileUrl={buildFileDetailUrl}
             />
           </div>
         ) : (
-          <ValidationView report={snapshot.validation} onOpenFile={handleOpenFile} />
+          <ValidationView
+            report={snapshot.validation}
+            filter={route.vfilter}
+            expandedFile={route.vfile}
+            onFilterChange={(vfilter) => updateRoute({ vfilter })}
+            onExpandedFileChange={(vfile) => updateRoute({ vfile }, true)}
+            onPreviewFile={(path) => setPreviewFilePath(path)}
+          />
         )}
       </main>
+
+      {/* Modals & Drawers */}
+      <FilePreviewModal
+        file={previewFile}
+        detailUrl={previewFile ? buildFileDetailUrl(previewFile.path) : null}
+        onClose={() => setPreviewFilePath(null)}
+        onApplyFilter={(patch) => {
+          updateRoute({
+            tab: 'calls',
+            ...(patch.layer ? { layer: patch.layer } : {}),
+            ...(patch.role ? { role: patch.role } : {}),
+            ...(patch.tag ? { tag: patch.tag } : {}),
+            ...(patch.priority ? { minPriority: patch.priority as RouteState['minPriority'] } : {}),
+          });
+        }}
+      />
+
+      {snapshot && adj && (
+        <DefinitionDrawer
+          symbol={defSymbol}
+          graph={snapshot.graph}
+          adj={adj}
+          fileDetailUrl={defSymbol ? buildFileDetailUrl(defSymbol.file_path) : null}
+          symbolShareUrl={defSymbol && route.root ? buildSymbolShareUrl(route.root, defSymbol.id) : null}
+          onClose={() => setDefSymbolId(null)}
+          onTraceAsRoot={(symId) => updateRoute({ tab: 'calls', root: symId, focus: null })}
+          onPreviewFile={(path) => setPreviewFilePath(path)}
+          onApplyFilter={(patch) => {
+            updateRoute({
+              tab: 'calls',
+              ...(patch.layer ? { layer: patch.layer } : {}),
+              ...(patch.role ? { role: patch.role } : {}),
+              ...(patch.tag ? { tag: patch.tag } : {}),
+              ...(patch.priority ? { minPriority: patch.priority as RouteState['minPriority'] } : {}),
+            });
+            setDefSymbolId(null);
+          }}
+        />
+      )}
 
       {config && (
         <SyncModal
           config={config}
           open={syncOpen}
           onClose={() => setSyncOpen(false)}
-          onSynced={(index, newId) => {
+          onSynced={(index, newUuid) => {
             setVersionIndex(index);
-            switchVersion(newId);
+            setLoadedUuid(null);
+            updateRoute({ syncUuid: newUuid, focus: null });
           }}
-          onOpenValidation={() => setTab('validation')}
+          onOpenValidation={() => updateRoute({ tab: 'validation' })}
         />
       )}
     </div>

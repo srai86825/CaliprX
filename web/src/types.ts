@@ -195,6 +195,7 @@ export interface ScanStats {
 
 export interface VersionSummary {
   id: string;
+  uuid: string;
   name: string;
   profile: string;
   profile_label: string;
@@ -207,11 +208,13 @@ export interface VersionSummary {
 
 export interface VersionIndex {
   latest_id: string | null;
+  latest_uuid?: string | null;
   versions: VersionSummary[];
 }
 
 export interface ManifestData {
   id: string;
+  uuid?: string;
   name: string;
   repo_name: string;
   target_path: string;
@@ -274,4 +277,13 @@ export interface SnapshotBundle {
   graph: GraphData;
   entrypoints: EntryPoint[];
   validation: ValidationReport;
+}
+
+export interface SourceSnippet {
+  file: string;
+  start_line: number;
+  end_line: number;
+  total_lines: number;
+  truncated: boolean;
+  code: string;
 }

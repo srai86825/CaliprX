@@ -29,9 +29,10 @@ from scanner.ignore import IgnoreMatcher
 from scanner.sync import (
     _collect_paths,
     _versions_dir,
+    find_version_entry,
     load_config,
     load_version_index,
-    rename_version,
+    rename_version_by_any,
     run_sync,
     scan_repository,
 )
@@ -107,13 +108,15 @@ def _make_handler(config_path: Path, dist_dir: Path):
                 if path.startswith("/api/versions/"):
                     parts = path.strip("/").split("/")
                     if len(parts) == 4:
-                        _, _, version_id, artifact = parts
+                        _, _, version_ref, artifact = parts
                         if artifact not in ALLOWED_ARTIFACTS:
                             return self._send_json({"error": f"Unknown artifact '{artifact}'"}, 404)
                         cfg = load_config(config_path)
-                        vfile = (_versions_dir(cfg, base_dir) / version_id / f"{artifact}.json").resolve()
+                        entry = find_version_entry(cfg, base_dir, version_ref)
+                        folder_id = entry["id"] if entry else version_ref
+                        vfile = (_versions_dir(cfg, base_dir) / folder_id / f"{artifact}.json").resolve()
                         if not vfile.exists():
-                            return self._send_json({"error": f"Artifact not found: {version_id}/{artifact}"}, 404)
+                            return self._send_json({"error": f"Artifact not found: {version_ref}/{artifact}"}, 404)
                         body = vfile.read_bytes()
                         self.send_response(200)
                         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -122,6 +125,36 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         self.end_headers()
                         self.wfile.write(body)
                         return
+
+                if path == "/api/source":
+                    cfg = load_config(config_path)
+                    rel = qs.get("file", [""])[0].strip()
+                    if not rel:
+                        return self._send_json({"error": "Query parameter 'file' is required"}, 400)
+                    target_root = Path(cfg["target_path"]).expanduser().resolve()
+                    abs_file = (target_root / rel).resolve()
+                    try:
+                        abs_file.relative_to(target_root)
+                    except ValueError:
+                        return self._send_json({"error": "Forbidden path outside target_path"}, 403)
+                    if not abs_file.exists() or not abs_file.is_file():
+                        return self._send_json({"error": f"File not found: {rel}"}, 404)
+                    all_lines = abs_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                    start_line = max(1, int(qs.get("line", ["1"])[0] or "1"))
+                    raw_end = qs.get("end_line", [None])[0]
+                    end_line = min(len(all_lines), int(raw_end) if raw_end else min(len(all_lines), start_line + 120))
+                    # Cap snippet size to keep popups snappy
+                    if end_line - start_line > 200:
+                        end_line = start_line + 200
+                    snippet = "\n".join(all_lines[start_line - 1 : end_line])
+                    return self._send_json({
+                        "file": rel,
+                        "start_line": start_line,
+                        "end_line": end_line,
+                        "total_lines": len(all_lines),
+                        "truncated": raw_end is not None and int(raw_end) > end_line,
+                        "code": snippet,
+                    })
 
                 if path == "/api/validate":
                     cfg = load_config(config_path)
@@ -190,7 +223,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         if not new_name:
                             return self._send_json({"error": "Field 'name' is required"}, 400)
                         cfg = load_config(config_path)
-                        updated = rename_version(cfg, base_dir, version_id, new_name)
+                        updated = rename_version_by_any(cfg, base_dir, version_id, new_name)
                         return self._send_json(updated)
                 return self._send_json({"error": "Not found"}, 404)
             except KeyError as exc:

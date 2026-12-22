@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import uuid
 from typing import Any
 
 if __package__ in {None, ""}:
@@ -289,6 +290,7 @@ def run_sync(
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%d-%H%M%S")
     active_profile = preview["profile"]
+    scan_uuid = str(uuid.uuid4())
     scan_id = f"{stamp}-{active_profile}"
     vdir = _versions_dir(config, base_dir)
     out_dir = vdir / scan_id
@@ -358,6 +360,7 @@ def run_sync(
 
     manifest = {
         "id": scan_id,
+        "uuid": scan_uuid,
         "name": display_name,
         "repo_name": config.get("name", Path(config["target_path"]).name),
         "target_path": str(Path(config["target_path"]).expanduser().resolve()),
@@ -402,6 +405,7 @@ def run_sync(
     index = load_version_index(config, base_dir)
     entry = {
         "id": scan_id,
+        "uuid": scan_uuid,
         "name": display_name,
         "profile": active_profile,
         "profile_label": preview["profile_label"],
@@ -416,8 +420,31 @@ def run_sync(
     save_version_index(config, base_dir, index)
 
     # Also write data/latest.json convenience pointer
-    (vdir.parent / "latest.json").write_text(json.dumps({"latest_id": scan_id}, indent=2), encoding="utf-8")
+    (vdir.parent / "latest.json").write_text(
+        json.dumps({"latest_id": scan_id, "latest_uuid": scan_uuid}, indent=2),
+        encoding="utf-8",
+    )
     return manifest, validation
+
+
+def find_version_entry(config: dict[str, Any], base_dir: Path, identifier: str) -> dict[str, Any] | None:
+    """Resolve a snapshot entry by either UUID or legacy folder ID."""
+    index = load_version_index(config, base_dir)
+    for v in index.get("versions", []):
+        if v.get("uuid") == identifier or v.get("id") == identifier:
+            return v
+    return None
+
+
+def rename_version_by_any(config: dict[str, Any], base_dir: Path, identifier: str, new_name: str) -> dict[str, Any]:
+    """Rename a snapshot matched by either UUID or folder ID."""
+    index = load_version_index(config, base_dir)
+    for v in index["versions"]:
+        if v.get("uuid") == identifier or v.get("id") == identifier:
+            v["name"] = new_name.strip() or v["id"]
+            save_version_index(config, base_dir, index)
+            return v
+    raise KeyError(f"Version '{identifier}' not found")
 
 
 def main() -> int:
