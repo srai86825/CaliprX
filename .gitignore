@@ -11,6 +11,9 @@ web/dist/
 node_modules/
 dist/
 *.tsbuildinfo
+caliprx/web_dist/
+caliprx-site/
+*.egg-info/
 
 # Python caches
 __pycache__/

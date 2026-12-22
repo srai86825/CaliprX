@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "caliprx"
+version = "0.1.0"
+description = "Zero-coupling N-ary call-tree explorer, file/folder doc map, inline @meta provenance tracker, LLM architecture guide, and docstring validator."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Saurabh Rai" }]
+keywords = [
+  "documentation",
+  "call-graph",
+  "ast",
+  "code-map",
+  "architecture",
+  "python",
+  "visualization",
+  "llm",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Documentation",
+  "Topic :: Software Development :: Documentation",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/srai86825/CaliprX"
+Repository = "https://github.com/srai86825/CaliprX"
+Issues = "https://github.com/srai86825/CaliprX/issues"
+
+[project.scripts]
+caliprx = "caliprx.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["caliprx", "scanner"]
+artifacts = ["caliprx/web_dist/**"]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["caliprx/web_dist/**"]
+exclude = [
+  "/web/node_modules",
+  "/web/public/static-data",
+  "/data",
+  "/config.json",
+  "/.docignore",
+  "/.env",
+  "/caliprx_logo.webp",
+]

@@ -13,13 +13,50 @@
 - **Definition Drawer with Live Source Peek** — Click any node → **View Definition** to see syntax-highlighted source code, parameters, return type, metadata provenance (`explicit` | `rule` | `default`), callers/callees, and clickable filter pills.
 - **AI Architecture Guide (`Guide` Tab)** — Generates a structured 3–4 page onboarding handbook (`TL;DR`, mental model, data flow walkthrough, subsystems, entry points, gotchas, reading order) with **graph-validated deep links** directly to files and symbols. Supports **OpenAI, Azure OpenAI / Foundry, Gemini, and DeepSeek**.
 - **Guided Onboarding Wizard** — Start with zero `config.json` and fill everything in the browser (path check, `.docignore` toggles, core-only profile, entry-point decorators, layer rules, and optional AI env variable names).
-- **Versioned Snapshots + UUID URLs** — Every sync creates an immutable snapshot under `data/versions/` with a unique UUID and deep-linkable URL (`/sync/<uuid>/calls`, `/files`, `/guide`, `/validation`, `/config`).
+- **Versioned Snapshots + UUID URLs** — Every sync creates an immutable snapshot with a unique UUID and deep-linkable URL (`/sync/<uuid>/calls`, `/files`, `/guide`, `/validation`, `/config`).
 - **Docstring / `@meta` Validator + Bootstrap Prompts** — Automatically audits gaps after every sync. Includes drop-in [AGENT_RULES.md](./AGENT_RULES.md) and [ANNOTATE_PROMPT.md](./ANNOTATE_PROMPT.md).
 - **Light & Dark Themes** — Editorial warm light mode and obsidian dark mode with Signal Vermilion/Orange accents.
 
 ---
 
-## Quick Start (Web UI First — No Manual JSON Required)
+## Quick Start
+
+### Option 1: `uvx caliprx` (Recommended — Zero Clone, Zero Node.js)
+
+The UI is prebuilt inside the Python package. Requires only [`uv`](https://docs.astral.sh/uv/) (or Python 3.10+ with `pipx`).
+
+```bash
+cd /path/to/your/python-repo
+uvx caliprx
+```
+
+Your browser opens automatically to the **Setup Wizard**. Config, `.docignore`, and versioned snapshots are saved safely inside `./.caliprx/` in your repo directory.
+
+```bash
+uvx caliprx                 # Start UI + Setup Wizard (alias: uvx caliprx serve)
+uvx caliprx sync            # Create a new versioned snapshot + run validator
+uvx caliprx sync -p full-repo -n "Before refactor"
+uvx caliprx validate        # Audit missing docstrings / @meta
+uvx caliprx guide           # Generate structured LLM Architecture Handbook
+uvx caliprx export          # Output deployable static site -> ./caliprx-site/
+```
+
+*(Prefer persistent install? `uv tool install caliprx` or `pipx install caliprx`.)*
+
+---
+
+### Option 2: Download a GitHub Release (No Node.js Needed)
+
+1. Download `caliprx-vX.Y.Z-prebuilt.zip` from [GitHub Releases](https://github.com/srai86825/CaliprX/releases).
+2. Extract it and run:
+   ```bash
+   python3 scanner/server.py --config config.json --port 8765
+   ```
+3. Open `http://localhost:8765` — the **Setup Wizard** runs automatically.
+
+---
+
+### Option 3: `git clone` (For Contributors & Customizing the UI)
 
 Requires **Python 3.10+** (zero third-party Python dependencies) and **Node 18+**.
 
@@ -27,73 +64,55 @@ Requires **Python 3.10+** (zero third-party Python dependencies) and **Node 18+*
 git clone https://github.com/srai86825/CaliprX.git
 cd CaliprX
 
-# 1. Build the React UI once
+# Build the React UI once
 cd web && npm install && npm run build && cd ..
 
-# 2. Start the local server (works even before config.json exists!)
+# Start the local server (works even before config.json exists!)
 python3 scanner/server.py --config config.json --port 8765
 ```
-
-Open **`http://localhost:8765`**. The **Setup Wizard** opens automatically to let you:
-1. Enter your repository path (validates live & counts Python files)
-2. Toggle `.docignore` directories & optionally pick folders for a focused `core-only` scan profile
-3. Configure entry-point decorators (`@app.get`, `@router.post`, custom decorators) and `layer_rules`
-4. Optionally select an AI provider & `.env` variable name for Guide generation
-5. Click **Save & Run First Sync**
 
 *(Prefer manual config? Copy `config.example.json` → `config.json` and `.docignore.example` → `.docignore`.)*
 
 ---
 
-## CLI Commands
+## Deploy a Snapshot to Vercel / Netlify / Pages
+
+> **⚠️ SECURITY WARNING — Public By Default:**
+> Deployments to Vercel, Netlify, Cloudflare Pages, or GitHub Pages are **PUBLIC by default**. A static CaliprX bundle contains your full file structure, function names, signatures, docstrings, call graph, and generated architecture guide.
+>
+> **For private or proprietary codebases, ALWAYS place the deployed site behind authentication**, such as:
+> - **Cloudflare Zero Trust (Access)** — free for small teams, works in front of any domain
+> - **Vercel Deployment Protection / Password Protection**
+> - **Tailscale / private VPC / internal static host**
+>
+> **Never commit raw API keys** — only store env var names in `config.json` and keep keys inside `.env` or your host's Environment Variables panel.
+
+### With `uvx caliprx` (Easiest — Includes Prebuilt UI)
 
 ```bash
-# Create a new versioned snapshot (+ run validation automatically)
-python3 scanner/sync.py --config config.json
-python3 scanner/sync.py --config config.json --profile full-repo --name "Before refactor"
+# 1. Optional: generate the AI Architecture Guide locally first (requires .env creds)
+uvx caliprx guide
 
-# Preview included & ignored files without creating a snapshot
-python3 scanner/sync.py --config config.json --preview
+# 2. Export ready-to-deploy static site (prebuilt UI + static-data/ + vercel.json)
+uvx caliprx export --out caliprx-site
 
-# Validate docstrings and @meta coverage
-python3 scanner/validator.py --config config.json
-python3 scanner/validator.py --config config.json --file api/service.py
-python3 scanner/validator.py --config config.json --strict
-
-# Generate a structured LLM Architecture Guide for the latest snapshot
-python3 scanner/guide_generator.py --config config.json
-
-# Export a self-contained static bundle for Vercel / Netlify / GitHub Pages
-python3 scanner/export_static.py --config config.json --out web/public/static-data
+# 3. Deploy caliprx-site/ to Vercel (or Netlify / Cloudflare Pages)
+cd caliprx-site && npx vercel --prod
 ```
 
----
+### From a `git clone`
 
-## Deploy a Snapshot to Vercel (Static Bundle)
+```bash
+# 1. Optional: generate the AI guide locally first
+python3 scanner/guide_generator.py --config config.json
 
-`CaliprX` can deploy **any exported sync snapshot** to Vercel (or Netlify / Cloudflare Pages / GitHub Pages) as a zero-backend static web app!
+# 2. Export data bundle into web/public/static-data/
+python3 scanner/export_static.py --config config.json --out web/public/static-data
 
-1. **Generate an optional Architecture Guide locally first** *(requires your AI credentials in `.env`)*:
-   ```bash
-   python3 scanner/guide_generator.py --config config.json
-   ```
-   > **Warning:** Static deployments do **not** run a Python backend. If you do not generate the guide locally before exporting (or if AI credentials are missing), the `Guide` tab will clearly warn that AI credentials are not configured. **Never commit raw API keys** — only store env var names in `config.json` and keep keys inside `.env` or your host's Environment Variables panel.
+# 3. In Vercel: Root Directory = `web`, Framework = `Vite`, Build = `npm run build`, Output = `dist`
+```
 
-2. **Export the static bundle** (contains zero local paths and zero secrets):
-   ```bash
-   python3 scanner/export_static.py --config config.json --out web/public/static-data
-   ```
-   *(To export only specific snapshots, pass `--version <uuid>`.)*
-
-3. **Deploy on Vercel**:
-   - Push the repo (including `web/public/static-data/` if you want a live public demo; note `.gitignore` excludes `web/public/static-data/` by default so private code graphs aren't committed accidentally).
-   - Import the repo in **Vercel**:
-     - **Root Directory**: `web`
-     - **Framework Preset**: `Vite`
-     - **Build Command**: `npm run build`
-     - **Output Directory**: `dist`
-   - `web/vercel.json` is already included to rewrite `/sync/<uuid>/*` deep links cleanly to `index.html`.
-   - When deployed without a Python API, the UI automatically enters **`Static Snapshot`** mode (read-only explorer, full deep linking, Light/Dark themes, N-ary canvas, File Preview, and pre-generated Guide).
+> **Note:** Static deployments run in read-only **`Static Snapshot`** mode (no Python backend). If you do not generate `guide.json` locally before exporting (or if AI credentials are missing), the `Guide` tab will clearly warn that AI credentials are not configured. Missing AI credentials **never** block Sync!
 
 ---
 
@@ -107,8 +126,6 @@ Configure `llm` in `config.json` (or via the **Setup Wizard**). Only the **envir
 | Azure OpenAI / Foundry | `azure_openai` | `DeepSeek-V4-Flash` | `AZURE_OPENAI_API_KEY` | `base_url_env: "AZURE_OPENAI_ENDPOINT"` |
 | Google Gemini | `gemini` | `gemini-2.5-flash` | `GOOGLE_API_KEY` | native JSON mode |
 | DeepSeek API | `deepseek` | `deepseek-chat` | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` |
-
-> Missing AI credentials **never** block Sync! Sync completes cleanly and displays a clear warning that AI Guide generation requires valid `.env` credentials.
 
 ---
 
@@ -132,8 +149,24 @@ See [AGENT_RULES.md](./AGENT_RULES.md) for the complete schema and drop-in AI ag
 
 ---
 
+## Releases & Publishing (Maintainers)
+
+Releases are fully automated via `.github/workflows/release.yml` using **PyPI Trusted Publishing (OIDC)** (no API tokens or certificates needed):
+
+```bash
+# 1. Bump version in pyproject.toml and caliprx/__init__.py
+# 2. Tag and push:
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+GitHub Actions automatically builds `web/dist`, bundles it into the Python wheel, creates the GitHub Release (`.whl`, `.tar.gz`, `-prebuilt.zip`), and publishes `caliprx` to PyPI.
+
+---
+
 ## Architecture
 
+- **`caliprx/cli.py`** — Unified CLI (`serve`, `sync`, `validate`, `guide`, `export`).
 - **`scanner/adapters/base.py`** — Language-agnostic adapter interface (ready for TS/JS/Go adapters).
 - **`scanner/adapters/python_ast.py`** — Zero-dependency Python AST analyzer & call graph resolver.
 - **`scanner/ignore.py`** — Regex `.docignore` matcher with `#` comments and `!` negation.
