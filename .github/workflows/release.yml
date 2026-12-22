@@ -48,9 +48,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           VERSION="${GITHUB_REF_NAME}"
-          mkdir -p "release-stage/caliprx-${VERSION}"
+          mkdir -p "release-stage/caliprx-${VERSION}" release-assets
           cp -r scanner caliprx web/dist README.md LICENSE AGENT_RULES.md ANNOTATE_PROMPT.md config.example.json .docignore.example "release-stage/caliprx-${VERSION}/"
-          (cd release-stage && zip -r "../dist/caliprx-${VERSION}-prebuilt.zip" "caliprx-${VERSION}")
+          (cd release-stage && zip -r "../release-assets/caliprx-${VERSION}-prebuilt.zip" "caliprx-${VERSION}")
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -60,7 +60,7 @@ jobs:
           files: |
             dist/*.whl
             dist/*.tar.gz
-            dist/*.zip
+            release-assets/*.zip
 
       - name: Publish to PyPI via Trusted Publishing (OIDC)
         if: startsWith(github.ref, 'refs/tags/')
