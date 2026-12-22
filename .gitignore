@@ -1,0 +1,21 @@
+# Generated scan snapshots & local config
+data/versions/
+data/latest.json
+config.local.json
+
+# Node & build output
+web/node_modules/
+web/dist/
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python caches
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+*.swp

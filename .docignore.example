@@ -1,0 +1,17 @@
+# .docignore — Regex patterns for files/folders skipped by callmark scans.
+# Lines starting with # are comments.
+# Prefix a pattern with ! to re-include a previously ignored path.
+# Patterns are matched against POSIX relative paths from target_path.
+
+# Python caches, virtual envs, tooling
+(^|/)(__pycache__|\.venv|venv|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.git|node_modules|dist|build)/
+\.pyc$
+\.egg-info/
+
+# Self & non-source directories
+^callmark/
+^repo_dynamic_documentation/
+
+# Tests & examples (remove if you want to include them)
+^tests/
+^examples/

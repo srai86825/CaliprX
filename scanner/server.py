@@ -1,0 +1,224 @@
+"""Zero-dependency local HTTP server for callmark UI.
+
+Serves:
+- GET  /api/config                       -> active config, profiles, ignore rules
+- GET  /api/versions                     -> snapshot index.json
+- GET  /api/versions/<id>/<artifact>     -> manifest | file_tree | graph | entrypoints | validation
+- PATCH /api/versions/<id>               -> rename a snapshot version { "name": "..." }
+- POST /api/preview-scan                 -> preview .docignore + skipped files for a profile
+- POST /api/sync                         -> run scan + validation, create new snapshot version
+- GET  /api/validate?profile=...&file=.. -> live validation without saving a snapshot
+- Static web UI from web/dist/ (SPA fallback) when built.
+"""
+
+from __future__ import annotations
+
+import argparse
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import sys
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scanner.ignore import IgnoreMatcher
+from scanner.sync import (
+    _collect_paths,
+    _versions_dir,
+    load_config,
+    load_version_index,
+    rename_version,
+    run_sync,
+    scan_repository,
+)
+from scanner.validator import build_validation_report
+
+ALLOWED_ARTIFACTS = {"manifest", "file_tree", "graph", "entrypoints", "validation"}
+
+
+def _make_handler(config_path: Path, dist_dir: Path):
+    base_dir = config_path.parent
+
+    class CallmarkHandler(SimpleHTTPRequestHandler):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, directory=str(dist_dir), **kwargs)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            sys.stderr.write(f"[callmark] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+
+        def _send_cors(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+        def _send_json(self, payload: Any, status: int = 200) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._send_cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if length <= 0:
+                return {}
+            raw = self.rfile.read(length).decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self._send_cors()
+            self.end_headers()
+
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            path = parsed.path
+            qs = parse_qs(parsed.query)
+
+            try:
+                if path == "/api/config":
+                    cfg = load_config(config_path)
+                    ignore_path = Path(cfg["ignore_file"])
+                    if not ignore_path.is_absolute():
+                        ignore_path = (base_dir / ignore_path).resolve()
+                    matcher = IgnoreMatcher.from_file(ignore_path)
+                    return self._send_json({
+                        "name": cfg.get("name"),
+                        "language": cfg["language"],
+                        "target_path": cfg["target_path"],
+                        "default_profile": cfg["default_profile"],
+                        "profiles": cfg["profiles"],
+                        "layer_rules": cfg["layer_rules"],
+                        "defaults": cfg["defaults"],
+                        "ignore_file": str(ignore_path),
+                        "ignore_rules": matcher.raw_rules(),
+                    })
+
+                if path == "/api/versions":
+                    cfg = load_config(config_path)
+                    return self._send_json(load_version_index(cfg, base_dir))
+
+                if path.startswith("/api/versions/"):
+                    parts = path.strip("/").split("/")
+                    if len(parts) == 4:
+                        _, _, version_id, artifact = parts
+                        if artifact not in ALLOWED_ARTIFACTS:
+                            return self._send_json({"error": f"Unknown artifact '{artifact}'"}, 404)
+                        cfg = load_config(config_path)
+                        vfile = (_versions_dir(cfg, base_dir) / version_id / f"{artifact}.json").resolve()
+                        if not vfile.exists():
+                            return self._send_json({"error": f"Artifact not found: {version_id}/{artifact}"}, 404)
+                        body = vfile.read_bytes()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.send_header("Content-Length", str(len(body)))
+                        self._send_cors()
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+
+                if path == "/api/validate":
+                    cfg = load_config(config_path)
+                    profile = qs.get("profile", [None])[0]
+                    target_file = qs.get("file", [None])[0]
+                    files, _, _ = scan_repository(cfg, base_dir, profile_name=profile)
+                    return self._send_json(build_validation_report(files, target_file=target_file))
+
+                # Static SPA fallback
+                if dist_dir.exists():
+                    target = dist_dir / path.lstrip("/")
+                    if path == "/" or not target.exists() or target.is_dir():
+                        index_file = dist_dir / "index.html"
+                        if index_file.exists():
+                            body = index_file.read_bytes()
+                            self.send_response(200)
+                            self.send_header("Content-Type", "text/html; charset=utf-8")
+                            self.send_header("Content-Length", str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+                            return
+                    return super().do_GET()
+
+                return self._send_json(
+                    {"status": "ok", "message": "callmark API running. Build web/dist or run Vite dev server."},
+                    200,
+                )
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 500)
+
+        def do_POST(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            try:
+                body = self._read_json_body()
+                if parsed.path == "/api/preview-scan":
+                    cfg = load_config(config_path)
+                    _, preview = _collect_paths(cfg, base_dir, profile_name=body.get("profile"))
+                    return self._send_json(preview)
+
+                if parsed.path == "/api/sync":
+                    manifest, validation = run_sync(
+                        config_path,
+                        profile_name=body.get("profile"),
+                        version_name=body.get("name"),
+                    )
+                    cfg = load_config(config_path)
+                    return self._send_json({
+                        "manifest": manifest,
+                        "validation_summary": validation["summary"],
+                        "index": load_version_index(cfg, base_dir),
+                    })
+
+                return self._send_json({"error": "Not found"}, 404)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 500)
+
+        def do_PATCH(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            try:
+                if parsed.path.startswith("/api/versions/"):
+                    parts = parsed.path.strip("/").split("/")
+                    if len(parts) == 3:
+                        version_id = parts[2]
+                        body = self._read_json_body()
+                        new_name = str(body.get("name", "")).strip()
+                        if not new_name:
+                            return self._send_json({"error": "Field 'name' is required"}, 400)
+                        cfg = load_config(config_path)
+                        updated = rename_version(cfg, base_dir, version_id, new_name)
+                        return self._send_json(updated)
+                return self._send_json({"error": "Not found"}, 404)
+            except KeyError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 500)
+
+    return CallmarkHandler
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run callmark local Sync & UI server.")
+    parser.add_argument("--config", "-c", default="config.json", help="Path to config.json")
+    parser.add_argument("--port", type=int, default=8765, help="Port to bind (default: 8765)")
+    parser.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
+    args = parser.parse_args()
+
+    cfg_path = Path(args.config).resolve()
+    dist_dir = (cfg_path.parent / "web" / "dist").resolve()
+    handler = _make_handler(cfg_path, dist_dir)
+    server = ThreadingHTTPServer((args.host, args.port), handler)
+    print(f"callmark server listening on http://{args.host}:{args.port} (config: {cfg_path})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

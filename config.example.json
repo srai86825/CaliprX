@@ -1,0 +1,52 @@
+{
+  "name": "my-project",
+  "language": "python",
+  "target_path": "/absolute/path/to/your/repo",
+  "ignore_file": ".docignore",
+  "data_dir": "data",
+  "default_profile": "core-only",
+  "profiles": {
+    "core-only": {
+      "label": "Core App Only",
+      "description": "Focus on your primary source directories and treat everything else as external boundary nodes.",
+      "include_patterns": [
+        "^src/",
+        "^app/"
+      ],
+      "exclude_patterns": []
+    },
+    "full-repo": {
+      "label": "Full Repository",
+      "description": "Scan all non-.docignore Python files across the entire repository.",
+      "include_patterns": [],
+      "exclude_patterns": []
+    }
+  },
+  "layer_rules": [
+    { "pattern": "^api/", "layer": "api" },
+    { "pattern": "^src/services/", "layer": "service" },
+    { "pattern": "^src/", "layer": "core" }
+  ],
+  "folder_descriptions": {
+    "src": "Core application source code."
+  },
+  "entry_point_decorators": [
+    "app.get",
+    "app.post",
+    "app.put",
+    "app.delete",
+    "app.patch",
+    "router.get",
+    "router.post",
+    "router.put",
+    "router.delete",
+    "router.patch"
+  ],
+  "defaults": {
+    "priority": "normal",
+    "role": "helper",
+    "layer": "unassigned",
+    "tags": [],
+    "skip_children": false
+  }
+}
