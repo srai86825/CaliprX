@@ -40,6 +40,7 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
   const [ignoredDirs, setIgnoredDirs] = useState<string[]>(DEFAULT_IGNORE_DIRS);
   const [customIgnore, setCustomIgnore] = useState('');
   const [coreIncludeDirs, setCoreIncludeDirs] = useState<string[]>([]);
+  const [coreIncludeFiles, setCoreIncludeFiles] = useState<string[]>([]);
 
   // Step 3: Entry points & Layers
   const [decorators, setDecorators] = useState<string[]>(DEFAULT_DECORATORS);
@@ -99,12 +100,18 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
 
   function buildFinalConfig() {
     const cleanPath = (pathInfo?.resolved_path || targetPath).trim();
+    const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const includePatterns = [
+      ...coreIncludeDirs.map((d) => `^${escapeRx(d.replace(/^\/+|\/+$/g, ''))}/`),
+      ...coreIncludeFiles.map((f) => `^${escapeRx(f)}$`),
+    ];
+    const coreLabelItems = [...coreIncludeDirs.map((d) => `${d}/`), ...coreIncludeFiles];
     const coreProfile =
-      coreIncludeDirs.length > 0
+      includePatterns.length > 0
         ? {
             label: 'Core Modules Only',
-            description: `Focuses on ${coreIncludeDirs.join(', ')} and treats other modules as external boundaries.`,
-            include_patterns: coreIncludeDirs.map((d) => `^${d.replace(/^\/+|\/+$/g, '')}/`),
+            description: `Focuses on ${coreLabelItems.join(', ')} and treats other modules as external boundaries.`,
+            include_patterns: includePatterns,
             exclude_patterns: [],
           }
         : null;
@@ -360,20 +367,20 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
                 </div>
               </div>
 
-              {pathInfo?.top_dirs && pathInfo.top_dirs.length > 0 && (
+              {((pathInfo?.top_dirs?.length ?? 0) > 0 || (pathInfo?.top_files?.length ?? 0) > 0) && (
                 <div>
                   <div className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
                     Optional: Create a focused "core-only" scan profile
                   </div>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    Pick the folders that hold your core code. Everything else stays available under the <code>full-repo</code> profile!
+                    Pick the folders or root Python files that hold your core code. Everything else stays available under <code>full-repo</code>!
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {pathInfo.top_dirs.map((d) => {
+                    {(pathInfo?.top_dirs || []).map((d) => {
                       const active = coreIncludeDirs.includes(d);
                       return (
                         <button
-                          key={d}
+                          key={`dir-${d}`}
                           type="button"
                           onClick={() =>
                             setCoreIncludeDirs((prev) =>
@@ -388,6 +395,28 @@ export function SetupWizard({ initialPath = '', initialName = '', onComplete, on
                           className="rounded-md border px-2.5 py-1 font-mono-code text-[11px]"
                         >
                           {active ? '✓ ' : '+ '}{d}/
+                        </button>
+                      );
+                    })}
+                    {(pathInfo?.top_files || []).map((f) => {
+                      const active = coreIncludeFiles.includes(f);
+                      return (
+                        <button
+                          key={`file-${f}`}
+                          type="button"
+                          onClick={() =>
+                            setCoreIncludeFiles((prev) =>
+                              prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f],
+                            )
+                          }
+                          style={
+                            active
+                              ? { background: 'var(--teal-soft)', borderColor: 'var(--teal-border)', color: 'var(--teal)' }
+                              : { background: 'var(--surface-sunk)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                          }
+                          className="rounded-md border px-2.5 py-1 font-mono-code text-[11px]"
+                        >
+                          {active ? '✓ ' : '+ '}{f}
                         </button>
                       );
                     })}

@@ -304,6 +304,7 @@ export interface CheckPathResult {
   resolved_path?: string;
   suggested_name?: string;
   top_dirs?: string[];
+  top_files?: string[];
   py_files?: number;
   has_dotenv?: boolean;
   error?: string;

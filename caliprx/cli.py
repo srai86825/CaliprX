@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import shutil
+import socket
 import sys
 import webbrowser
 
@@ -50,6 +52,17 @@ def _resolve_config_path(raw_config: str | None, raw_dir: str | None) -> Path:
     return (base / "config.json").resolve()
 
 
+def _find_free_port(host: str, start_port: int, max_tries: int = 25) -> int:
+    for p in range(start_port, start_port + max_tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((host, p))
+                return p
+            except OSError:
+                continue
+    raise RuntimeError(f"No free port found between {start_port} and {start_port + max_tries - 1}.")
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     cfg_path = _resolve_config_path(args.config, args.dir)
     dist_dir = _find_ui_dist()
@@ -59,16 +72,28 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             "or install from PyPI/Release wheel.",
             file=sys.stderr,
         )
-    handler = _make_handler(cfg_path, dist_dir)
-    server = ThreadingHTTPServer((args.host, args.port), handler)
-    url = f"http://{args.host}:{args.port}"
-    print(f"CaliprX v{__version__} listening on {url}")
+    port = args.port
+    explicit_port = port is not None
+    desired_port = port if explicit_port else 8765
+    try:
+        server = ThreadingHTTPServer((args.host, desired_port), _make_handler(cfg_path, dist_dir))
+        bound_port = desired_port
+    except OSError as exc:
+        if explicit_port:
+            print(f"Error: port {desired_port} is already in use ({exc}). Try another port with --port {desired_port + 1}.", file=sys.stderr)
+            return 1
+        bound_port = _find_free_port(args.host, desired_port + 1)
+        print(f"Port {desired_port} is busy — automatically using free port {bound_port}.")
+        server = ThreadingHTTPServer((args.host, bound_port), _make_handler(cfg_path, dist_dir))
+
+    handler_url = f"http://{args.host}:{bound_port}"
+    print(f"CaliprX v{__version__} listening on {handler_url}")
     print(f"Config workspace: {cfg_path}")
     if not cfg_path.exists():
-        print("First run detected — opening Setup Wizard in browser...")
+        print(f"First run detected — opening Setup Wizard for {os.getcwd()}...")
     if not args.no_open:
         try:
-            webbrowser.open(url)
+            webbrowser.open(handler_url)
         except Exception:
             pass
     try:
@@ -190,7 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_serve = sub.add_parser("serve", parents=[common], help="Start local web UI and Setup Wizard")
     p_serve.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
-    p_serve.add_argument("--port", type=int, default=8765, help="Port to bind (default: 8765)")
+    p_serve.add_argument("--port", type=int, default=None, help="Port to bind (default: 8765, auto-increments if busy)")
     p_serve.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
     p_serve.set_defaults(func=_cmd_serve)
 

@@ -89,9 +89,9 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         return self._send_json({
                             "needs_setup": True,
                             "static_mode": False,
-                            "name": "new-project",
+                            "name": Path.cwd().name,
                             "language": "python",
-                            "target_path": "",
+                            "target_path": str(Path.cwd().resolve()),
                             "default_profile": "core-only",
                             "profiles": {},
                             "layer_rules": [],
@@ -241,6 +241,10 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         d.name for d in p.iterdir()
                         if d.is_dir() and not d.name.startswith(".") and d.name not in {"__pycache__", "node_modules", "venv", "dist", "build"}
                     )[:30]
+                    top_files = sorted(
+                        f.name for f in p.iterdir()
+                        if f.is_file() and f.name.endswith(".py")
+                    )[:30]
                     py_count = 0
                     for sub in p.rglob("*.py"):
                         parts = sub.parts
@@ -254,6 +258,7 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         "resolved_path": str(p),
                         "suggested_name": p.name,
                         "top_dirs": top_dirs,
+                        "top_files": top_files,
                         "py_files": py_count,
                         "has_dotenv": (p / ".env").exists(),
                     })
