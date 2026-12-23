@@ -129,9 +129,9 @@ export function App() {
     };
   }, []);
 
-  // Fetch snapshot whenever route.syncUuid changes
+  // Fetch snapshot whenever route.syncUuid changes (wait until config detects live vs static mode)
   useEffect(() => {
-    if (!route.syncUuid || route.syncUuid === loadedUuid) return;
+    if (!config || !route.syncUuid || route.syncUuid === loadedUuid) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -161,7 +161,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [route.syncUuid, loadedUuid]);
+  }, [config, route.syncUuid, loadedUuid]);
 
   const adj = useMemo(() => (snapshot ? buildAdjacencyIndex(snapshot.graph) : null), [snapshot]);
 
@@ -671,6 +671,7 @@ export function App() {
           symbol={defSymbol}
           graph={snapshot.graph}
           adj={adj}
+          staticMode={Boolean(config?.static_mode)}
           fileDetailUrl={defSymbol ? buildFileDetailUrl(defSymbol.file_path) : null}
           symbolShareUrl={defSymbol && route.root ? buildSymbolShareUrl(route.root, defSymbol.id) : null}
           onClose={() => setDefSymbolId(null)}

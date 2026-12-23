@@ -408,7 +408,9 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg_path = Path(args.config).resolve()
-    dist_dir = (cfg_path.parent / "web" / "dist").resolve()
+    repo_dist = (Path(__file__).resolve().parent.parent / "web" / "dist").resolve()
+    cfg_dist = (cfg_path.parent / "web" / "dist").resolve()
+    dist_dir = repo_dist if repo_dist.exists() else cfg_dist
     handler = _make_handler(cfg_path, dist_dir)
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f"CaliprX server listening on http://{args.host}:{args.port} (config: {cfg_path})")

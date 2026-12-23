@@ -62,7 +62,7 @@ export function VersionPicker({ versions, activeUuid, latestUuid, onSelect, onRe
       </button>
 
       {open && (
-        <div className="cm-pop absolute right-0 top-10 z-50 w-96 max-w-[90vw] rounded-xl p-2">
+        <div className="cm-pop absolute left-0 top-10 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-xl p-2">
           <div
             className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-muted)' }}

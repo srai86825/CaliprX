@@ -20,6 +20,7 @@ interface DefinitionDrawerProps {
   symbol: SymbolRecord | null;
   graph: GraphData;
   adj: AdjacencyIndex;
+  staticMode?: boolean;
   fileDetailUrl: string | null;
   symbolShareUrl: string | null;
   onClose: () => void;
@@ -32,6 +33,7 @@ export function DefinitionDrawer({
   symbol,
   graph,
   adj,
+  staticMode = false,
   fileDetailUrl,
   symbolShareUrl,
   onClose,
@@ -46,6 +48,12 @@ export function DefinitionDrawer({
 
   useEffect(() => {
     if (!symbol) return;
+    if (staticMode) {
+      setLoadingCode(false);
+      setCodeError(null);
+      setSnippet(null);
+      return;
+    }
     let cancelled = false;
     setLoadingCode(true);
     setCodeError(null);
@@ -63,7 +71,7 @@ export function DefinitionDrawer({
     return () => {
       cancelled = true;
     };
-  }, [symbol?.id]);
+  }, [symbol?.id, staticMode]);
 
   if (!symbol) return null;
 
@@ -321,25 +329,44 @@ export function DefinitionDrawer({
             </div>
             <div
               className="code-dark-scroll rounded-lg overflow-auto max-h-80 font-mono-code text-[11px] leading-relaxed p-3"
-              style={{ background: 'var(--code-bg)', color: 'var(--code-text)', border: '1px solid var(--border)' }}
+              style={
+                staticMode
+                  ? { background: 'var(--surface-sunk)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }
+                  : { background: 'var(--code-bg)', color: 'var(--code-text)', border: '1px solid var(--border)' }
+              }
             >
-              {loadingCode && (
-                <div className="flex items-center gap-2 py-4 justify-center text-zinc-400">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Loading source...
+              {staticMode ? (
+                <div className="space-y-1 font-sans text-xs leading-relaxed">
+                  <p className="font-medium" style={{ color: 'var(--text)' }}>
+                    Raw source preview isn’t included in static deployments.
+                  </p>
+                  <p style={{ color: 'var(--text-muted)' }}>
+                    Signature, docstring, metadata, and call edges are shown above. Run{' '}
+                    <code className="font-mono-code text-[11px]" style={{ color: 'var(--text-secondary)' }}>uvx caliprx</code>{' '}
+                    locally to inspect the full source lines ({symbol.file_path}:{symbol.line}–{symbol.end_line}).
+                  </p>
                 </div>
-              )}
-              {codeError && <div className="text-rose-400 text-xs">{codeError}</div>}
-              {snippet && (
-                <pre className="m-0">
-                  {highlightPythonBlock(snippet.code).map((lineNodes, idx) => (
-                    <div key={idx} className="flex">
-                      <span className="w-10 shrink-0 select-none pr-3 text-right opacity-40">
-                        {snippet.start_line + idx}
-                      </span>
-                      <span className="whitespace-pre">{lineNodes}</span>
+              ) : (
+                <>
+                  {loadingCode && (
+                    <div className="flex items-center gap-2 py-4 justify-center text-zinc-400">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Loading source...
                     </div>
-                  ))}
-                </pre>
+                  )}
+                  {codeError && <div className="text-rose-400 text-xs">{codeError}</div>}
+                  {snippet && (
+                    <pre className="m-0">
+                      {highlightPythonBlock(snippet.code).map((lineNodes, idx) => (
+                        <div key={idx} className="flex">
+                          <span className="w-10 shrink-0 select-none pr-3 text-right opacity-40">
+                            {snippet.start_line + idx}
+                          </span>
+                          <span className="whitespace-pre">{lineNodes}</span>
+                        </div>
+                      ))}
+                    </pre>
+                  )}
+                </>
               )}
             </div>
           </div>

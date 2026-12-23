@@ -33,6 +33,10 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg);
   }
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct && !ct.includes('json')) {
+    throw new Error(`Expected JSON from ${url} but received ${ct.split(';')[0]}`);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -129,6 +133,8 @@ export async function fetchGuide(versionId: string): Promise<GuideData | null> {
   const res = await fetch(url);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct && !ct.includes('json')) return null;
   return res.json() as Promise<GuideData>;
 }
 
