@@ -272,13 +272,13 @@ export function App() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-      {/* Top Bar */}
+      {/* Top Bar — Clean 3-Zone Layout (Brand/Context · Views · Actions) */}
       <header
         className="flex h-12 shrink-0 items-center justify-between gap-3 px-4"
         style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}
       >
-        <div className="flex items-center gap-4 min-w-0">
-          {/* Brand Mark */}
+        {/* Zone 1: Brand + Active Snapshot */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <img
               src="/caliprx-logo.png"
@@ -289,63 +289,28 @@ export function App() {
             <span className="font-mono-code text-sm font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               CaliprX
             </span>
-            {config && (
-              <span
-                className="hidden md:inline rounded px-1.5 py-0.5 font-mono-code text-[10px]"
-                style={{ background: 'var(--surface-sunk)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
-              >
-                {config.name} · {config.language}
-              </span>
-            )}
           </div>
 
-          {/* Primary Exploration Tabs */}
-          <nav className="flex items-center gap-1">
-            {([
-              { id: 'calls', label: 'Call Tree', icon: GitBranch },
-              { id: 'files', label: 'Files & Map', icon: FolderTree },
-              { id: 'guide', label: 'Guide', icon: BookOpen },
-              { id: 'validation', label: 'Validation', icon: ShieldCheck },
-            ] as const).map(({ id, label, icon: Icon }) => {
-              const active = route.tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => updateRoute({ tab: id })}
-                  style={
-                    active
-                      ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
-                      : { color: 'var(--text-secondary)', borderColor: 'transparent' }
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--surface-hover)]"
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                  {id === 'validation' && snapshot && (
-                    <span
-                      className="rounded px-1 py-0.5 font-mono-code text-[9px] leading-none"
-                      style={{ background: 'var(--surface-sunk)', color: 'var(--text-secondary)' }}
-                    >
-                      {snapshot.validation.summary.symbol_meta_coverage_pct.toFixed(0)}%
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+          <span className="hidden sm:inline text-xs select-none" style={{ color: 'var(--border-strong)' }}>
+            /
+          </span>
 
-        {/* Right Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+          <VersionPicker
+            versions={versionIndex.versions}
+            activeUuid={route.syncUuid}
+            latestUuid={latestUuid}
+            onSelect={(uuid) => updateRoute({ syncUuid: uuid, focus: null })}
+            onRenamed={handleRenamed}
+          />
+
           {snapshot && (
             <div
-              className="relative hidden xl:flex items-center"
+              className="relative hidden 2xl:flex items-center"
               onMouseEnter={() => setStatsHover(true)}
               onMouseLeave={() => setStatsHover(false)}
             >
               <div
-                className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono-code text-[10px] cursor-help transition hover:border-[var(--border-strong)]"
+                className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono-code text-[10px] cursor-help transition hover:border-[var(--border-strong)] whitespace-nowrap"
                 style={{ background: 'var(--surface-sunk)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
               >
                 <span>{snapshot.manifest.stats.files} files</span>
@@ -356,9 +321,118 @@ export function App() {
               </div>
 
               {statsHover && (
+                <div className="cm-pop absolute left-0 top-9 z-50 w-64 rounded-xl p-3 text-left space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Snapshot Metrics
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Project</span>
+                    <span className="font-mono-code font-medium" style={{ color: 'var(--text)' }}>
+                      {config?.name || snapshot.manifest.repo_name}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Files scanned</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.files.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Symbols (defs/classes)</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.symbols.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Call edges (links)</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.edges.toLocaleString()}
+                    </span>
+                  </div>
+                  {snapshot.manifest.git.commit && (
+                    <div className="flex justify-between text-xs pt-1" style={{ borderTop: '1px solid var(--border)' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Git commit</span>
+                      <span className="font-mono-code" style={{ color: 'var(--accent)' }}>
+                        {snapshot.manifest.git.commit}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Zone 2: Segmented Exploration Tabs */}
+        <nav
+          className="flex items-center gap-0.5 rounded-lg p-0.5 shrink-0"
+          style={{ background: 'var(--surface-sunk)', border: '1px solid var(--border)' }}
+        >
+          {([
+            { id: 'calls', label: 'Call Tree', icon: GitBranch },
+            { id: 'files', label: 'Files', icon: FolderTree },
+            { id: 'guide', label: 'Guide', icon: BookOpen },
+            { id: 'validation', label: 'Validate', icon: ShieldCheck },
+          ] as const).map(({ id, label, icon: Icon }) => {
+            const active = route.tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => updateRoute({ tab: id })}
+                style={
+                  active
+                    ? { background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--shadow-card)' }
+                    : { color: 'var(--text-secondary)' }
+                }
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition hover:text-[var(--text)] whitespace-nowrap"
+              >
+                <Icon className="h-3.5 w-3.5" style={active ? { color: 'var(--accent)' } : undefined} />
+                {label}
+                {id === 'validation' && snapshot && (
+                  <span
+                    className="rounded px-1 py-0.5 font-mono-code text-[9px] leading-none"
+                    style={{
+                      background: active ? 'var(--accent-soft)' : 'var(--surface)',
+                      color: active ? 'var(--accent)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {snapshot.validation.summary.symbol_meta_coverage_pct.toFixed(0)}%
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Zone 3: Grouped Icon Utilities + Primary Sync */}
+        <div className="flex items-center gap-2 shrink-0">
+          {snapshot && (
+            <div
+              className="relative flex 2xl:hidden items-center"
+              onMouseEnter={() => setStatsHover(true)}
+              onMouseLeave={() => setStatsHover(false)}
+            >
+              <button
+                type="button"
+                className="cm-btn inline-flex h-8 items-center gap-1 rounded-md px-2 font-mono-code text-[10px] whitespace-nowrap"
+                aria-label="Snapshot metrics"
+              >
+                <span>{snapshot.manifest.stats.files}f</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span>{snapshot.manifest.stats.symbols.toLocaleString()}s</span>
+              </button>
+
+              {statsHover && (
                 <div className="cm-pop absolute right-0 top-9 z-50 w-64 rounded-xl p-3 text-left space-y-1.5">
                   <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                     Snapshot Metrics
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Project</span>
+                    <span className="font-mono-code font-medium" style={{ color: 'var(--text)' }}>
+                      {config?.name || snapshot.manifest.repo_name}
+                    </span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span style={{ color: 'var(--text-secondary)' }}>Files scanned</span>
@@ -391,39 +465,67 @@ export function App() {
             </div>
           )}
 
-          <VersionPicker
-            versions={versionIndex.versions}
-            activeUuid={route.syncUuid}
-            latestUuid={latestUuid}
-            onSelect={(uuid) => updateRoute({ syncUuid: uuid, focus: null })}
-            onRenamed={handleRenamed}
-          />
-
-          <button
-            type="button"
-            onClick={copyCurrentUrl}
-            className="cm-btn inline-flex h-8 w-8 items-center justify-center rounded-md"
-            title="Copy shareable URL for this exact view"
-            aria-label="Copy shareable URL"
+          {/* Unified Icon Strip (Share · Theme · Config · Deploy) */}
+          <div
+            className="inline-flex items-center rounded-md overflow-hidden"
+            style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}
           >
-            {copiedUrl ? (
-              <Check className="h-3.5 w-3.5" style={{ color: 'var(--teal)' }} />
-            ) : (
-              <Link2 className="h-3.5 w-3.5" />
+            <button
+              type="button"
+              onClick={copyCurrentUrl}
+              className="inline-flex h-8 w-8 items-center justify-center transition hover:bg-[var(--surface-hover)]"
+              style={{ color: copiedUrl ? 'var(--teal)' : 'var(--text-secondary)' }}
+              title="Copy shareable URL for this exact view"
+              aria-label="Copy shareable URL"
+            >
+              {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+            </button>
+
+            <div className="h-4 w-px" style={{ background: 'var(--border)' }} />
+
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              className="inline-flex h-8 w-8 items-center justify-center transition hover:bg-[var(--surface-hover)]"
+              style={{ color: 'var(--text-secondary)' }}
+              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              aria-label="Toggle color theme"
+            >
+              {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+            </button>
+
+            {!config?.static_mode && (
+              <>
+                <div className="h-4 w-px" style={{ background: 'var(--border)' }} />
+                <button
+                  type="button"
+                  onClick={() => updateRoute({ tab: 'config' })}
+                  className="inline-flex h-8 w-8 items-center justify-center transition hover:bg-[var(--surface-hover)]"
+                  style={
+                    route.tab === 'config'
+                      ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                  title="Config, rules & .docignore"
+                  aria-label="Open configuration"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                </button>
+
+                <div className="h-4 w-px" style={{ background: 'var(--border)' }} />
+                <button
+                  type="button"
+                  onClick={() => setDeployOpen(true)}
+                  className="inline-flex h-8 w-8 items-center justify-center transition hover:bg-[var(--surface-hover)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                  title="Deploy static snapshot (Vercel / Netlify / Pages)"
+                  aria-label="Open deploy dialog"
+                >
+                  <Rocket className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            className="cm-btn inline-flex h-8 w-8 items-center justify-center rounded-md"
-            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-            aria-label="Toggle color theme"
-          >
-            {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-          </button>
-
-          <div className="h-5 w-px mx-0.5" style={{ background: 'var(--border)' }} />
+          </div>
 
           {config?.static_mode ? (
             <span
@@ -431,45 +533,20 @@ export function App() {
               style={{ background: 'var(--high-soft)', color: 'var(--high)', border: '1px solid var(--high-border)' }}
               title="Deployed read-only snapshot bundle"
             >
-              Static Snapshot
+              Static
             </span>
           ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => updateRoute({ tab: 'config' })}
-                style={
-                  route.tab === 'config'
-                    ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
-                    : undefined
-                }
-                className="cm-btn inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium"
-                title="Configuration, rules & ignore patterns"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Config</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeployOpen(true)}
-                className="cm-btn inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium"
-                title="Export & deploy snapshot to Vercel / Netlify / Pages"
-              >
-                <Rocket className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Deploy</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSyncAutoRun(false);
-                  setSyncOpen(true);
-                }}
-                className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Sync
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSyncAutoRun(false);
+                setSyncOpen(true);
+              }}
+              className="cm-btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sync
+            </button>
           )}
         </div>
       </header>

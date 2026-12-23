@@ -44,7 +44,7 @@ export function VersionPicker({ versions, activeUuid, latestUuid, onSelect, onRe
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="cm-btn flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs max-w-[260px]"
+        className="cm-btn flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs max-w-[200px]"
       >
         <History className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
         <span className="truncate font-medium" style={{ color: 'var(--text)' }}>
