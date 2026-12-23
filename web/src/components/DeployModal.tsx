@@ -17,7 +17,7 @@ function CopyCmd({ cmd }: { cmd: string }) {
       className="flex items-center justify-between gap-2 rounded-md px-3 py-2 font-mono-code text-[11px]"
       style={{ background: 'var(--code-bg)', color: 'var(--code-text)', border: '1px solid var(--border)' }}
     >
-      <code className="truncate">{cmd}</code>
+      <code className="overflow-x-auto whitespace-nowrap flex-1 min-w-0 code-dark-scroll">{cmd}</code>
       <button
         type="button"
         onClick={async () => {
@@ -189,7 +189,7 @@ export function DeployModal({ open, manifest, llmStatus, onClose }: DeployModalP
               Deploy to Vercel (or Netlify / Cloudflare Pages)
             </div>
             <div className="pl-7 space-y-1.5">
-              <CopyCmd cmd="cd caliprx-site && npx vercel --prod" />
+              <CopyCmd cmd={exported ? `cd "${exported.out_dir}" && npx vercel --prod` : 'cd caliprx-site && npx vercel --prod'} />
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 Zero build step needed — the exported folder already includes <code>index.html</code>, assets, <code>static-data/</code>, and <code>vercel.json</code> SPA rewrites.
               </p>

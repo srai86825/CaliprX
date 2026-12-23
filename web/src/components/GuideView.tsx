@@ -283,7 +283,7 @@ export function GuideView({
           {/* TL;DR */}
           <section
             id="tldr"
-            className="rounded-xl p-5 space-y-2"
+            className="scroll-mt-6 rounded-xl p-5 space-y-2"
             style={{
               background: 'var(--accent-soft)',
               border: '1px solid var(--accent-border)',
@@ -298,7 +298,7 @@ export function GuideView({
           </section>
 
           {/* Mental Model */}
-          <section id="overview" className="space-y-3">
+          <section id="overview" className="scroll-mt-6 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               Mental Model
             </h2>
@@ -319,7 +319,7 @@ export function GuideView({
           </section>
 
           {/* Data Flow Walkthrough */}
-          <section id="flow" className="space-y-4">
+          <section id="flow" className="scroll-mt-6 space-y-4">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               End-to-End Flow
             </h2>
@@ -375,7 +375,7 @@ export function GuideView({
           </section>
 
           {/* Subsystems */}
-          <section id="subsystems" className="space-y-4">
+          <section id="subsystems" className="scroll-mt-6 space-y-4">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               Subsystems
             </h2>
@@ -450,7 +450,7 @@ export function GuideView({
           </section>
 
           {/* Entry Points */}
-          <section id="entrypoints" className="space-y-4">
+          <section id="entrypoints" className="scroll-mt-6 space-y-4">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               Entry Points
             </h2>
@@ -501,7 +501,7 @@ export function GuideView({
           </section>
 
           {/* Gotchas */}
-          <section id="gotchas" className="space-y-3">
+          <section id="gotchas" className="scroll-mt-6 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               Gotchas &amp; Conventions
             </h2>
@@ -516,7 +516,7 @@ export function GuideView({
           </section>
 
           {/* Reading Order */}
-          <section id="reading" className="space-y-3 pb-8">
+          <section id="reading" className="scroll-mt-6 space-y-3 pb-8">
             <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               Recommended Reading Order
             </h2>
