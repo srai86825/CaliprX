@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scanner.export_static import export_static_bundle
 from scanner.guide_generator import check_llm_status, generate_guide
 from scanner.ignore import IgnoreMatcher
 from scanner.sync import (
@@ -299,6 +300,35 @@ def _make_handler(config_path: Path, dist_dir: Path):
                         "validation_summary": validation["summary"],
                         "llm_status": check_llm_status(cfg, base_dir),
                         "index": load_version_index(cfg, base_dir),
+                    })
+
+                if parsed.path == "/api/export":
+                    import shutil
+                    cfg = load_config(config_path)
+                    target_out = (base_dir / "caliprx-site").resolve()
+                    if target_out.exists():
+                        shutil.rmtree(target_out)
+                    if dist_dir.exists() and (dist_dir / "index.html").exists():
+                        shutil.copytree(dist_dir, target_out)
+                        (target_out / "vercel.json").write_text(
+                            json.dumps(
+                                {"rewrites": [{"source": "/((?!api/|static-data/|assets/|favicon.ico|favicon.png).*)", "destination": "/index.html"}]},
+                                indent=2,
+                            ),
+                            encoding="utf-8",
+                        )
+                    else:
+                        target_out.mkdir(parents=True, exist_ok=True)
+                    versions = body.get("versions")
+                    res = export_static_bundle(
+                        config_path,
+                        target_out / "static-data",
+                        version_refs=versions if isinstance(versions, list) else None,
+                    )
+                    return self._send_json({
+                        "out_dir": str(target_out),
+                        "count": res["count"],
+                        "latest_uuid": res["latest_uuid"],
                     })
 
                 if parsed.path.startswith("/api/versions/") and parsed.path.endswith("/generate-guide"):

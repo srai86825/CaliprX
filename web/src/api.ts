@@ -160,3 +160,13 @@ export async function checkTargetPath(path: string): Promise<CheckPathResult> {
     body: JSON.stringify({ path }),
   });
 }
+
+export async function exportSiteBundle(
+  versions?: string[],
+): Promise<{ out_dir: string; count: number; latest_uuid: string | null }> {
+  return fetchJson<{ out_dir: string; count: number; latest_uuid: string | null }>('/api/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ versions: versions || null }),
+  });
+}

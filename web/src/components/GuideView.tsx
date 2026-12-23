@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -53,6 +53,32 @@ export function GuideView({
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<string>('tldr');
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || !guide) return;
+    const sectionIds = ['tldr', 'overview', 'flow', 'subsystems', 'entrypoints', 'gotchas', 'reading'];
+    const handleScroll = () => {
+      const containerTop = container.getBoundingClientRect().top;
+      let current = sectionIds[0];
+      for (const id of sectionIds) {
+        const el = container.querySelector<HTMLElement>(`#${id}`);
+        if (!el) continue;
+        const offset = el.getBoundingClientRect().top - containerTop;
+        if (offset <= 140) current = id;
+      }
+      // If scrolled to the very bottom, highlight the last section
+      if (container.scrollHeight - container.scrollTop - container.clientHeight < 24) {
+        current = sectionIds[sectionIds.length - 1];
+      }
+      setActiveSection(current);
+    };
+    handleScroll();
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [guide]);
 
   useEffect(() => {
     let cancelled = false;
@@ -180,16 +206,34 @@ export function GuideView({
           Contents
         </div>
         <nav className="space-y-1">
-          {toc.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className="block rounded-md px-2.5 py-1.5 text-xs transition hover:bg-[var(--surface-hover)]"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {item.label}
-            </a>
-          ))}
+          {toc.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveSection(item.id);
+                  const target = scrollContainerRef.current?.querySelector<HTMLElement>(`#${item.id}`);
+                  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                style={
+                  isActive
+                    ? {
+                        background: 'var(--accent-soft)',
+                        color: 'var(--accent)',
+                        boxShadow: 'inset 2px 0 0 var(--accent)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--text-secondary)' }
+                }
+                className="block rounded-md px-2.5 py-1.5 text-xs transition hover:bg-[var(--surface-hover)]"
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="mt-auto pt-4 space-y-2" style={{ borderTop: '1px solid var(--border)' }}>
@@ -212,7 +256,7 @@ export function GuideView({
       </aside>
 
       {/* Main Editorial Handbook Column */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto scroll-smooth">
         <article className="mx-auto max-w-3xl px-6 py-8 space-y-10">
           {error && (
             <div

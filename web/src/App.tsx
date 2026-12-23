@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, FolderTree, GitBranch, Link2, Loader2, Moon, RefreshCw, Settings2, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Check, FolderTree, GitBranch, Link2, Loader2, Moon, RefreshCw, Rocket, Settings2, ShieldCheck, Sun } from 'lucide-react';
 import { getConfig, getVersions, loadSnapshot } from './api';
 import { buildAdjacencyIndex, type CallTreeQuery } from './lib/filterGraph';
 import { buildRouteUrl, DEFAULT_ROUTE, parseRoute, pushRoute, type RouteState } from './lib/urlState';
@@ -15,6 +15,7 @@ import { DefinitionDrawer } from './components/DefinitionDrawer';
 import { GuideView } from './components/GuideView';
 import { ConfigView } from './components/ConfigView';
 import { SetupWizard } from './components/SetupWizard';
+import { DeployModal } from './components/DeployModal';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -48,6 +49,8 @@ export function App() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncAutoRun, setSyncAutoRun] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [deployOpen, setDeployOpen] = useState(false);
+  const [statsHover, setStatsHover] = useState(false);
   const [previewFilePath, setPreviewFilePath] = useState<string | null>(null);
   const [defSymbolId, setDefSymbolId] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<FileTreeNode | null>(null);
@@ -296,14 +299,13 @@ export function App() {
             )}
           </div>
 
-          {/* Primary Tabs */}
+          {/* Primary Exploration Tabs */}
           <nav className="flex items-center gap-1">
             {([
               { id: 'calls', label: 'Call Tree', icon: GitBranch },
               { id: 'files', label: 'Files & Map', icon: FolderTree },
               { id: 'guide', label: 'Guide', icon: BookOpen },
               { id: 'validation', label: 'Validation', icon: ShieldCheck },
-              { id: 'config', label: 'Config', icon: Settings2 },
             ] as const).map(({ id, label, icon: Icon }) => {
               const active = route.tab === id;
               return (
@@ -337,17 +339,54 @@ export function App() {
         {/* Right Controls */}
         <div className="flex items-center gap-2 shrink-0">
           {snapshot && (
-            <div className="hidden xl:flex items-center gap-2 mr-1 font-mono-code text-[10px]" style={{ color: 'var(--text-muted)' }}>
-              <span>{snapshot.manifest.stats.files}f</span>
-              <span>·</span>
-              <span>{snapshot.manifest.stats.symbols}s</span>
-              <span>·</span>
-              <span>{snapshot.manifest.stats.edges}e</span>
-              {snapshot.manifest.git.commit && (
-                <>
-                  <span>·</span>
-                  <span>{snapshot.manifest.git.commit}</span>
-                </>
+            <div
+              className="relative hidden xl:flex items-center"
+              onMouseEnter={() => setStatsHover(true)}
+              onMouseLeave={() => setStatsHover(false)}
+            >
+              <div
+                className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono-code text-[10px] cursor-help transition hover:border-[var(--border-strong)]"
+                style={{ background: 'var(--surface-sunk)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+              >
+                <span>{snapshot.manifest.stats.files} files</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span>{snapshot.manifest.stats.symbols.toLocaleString()} syms</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span>{snapshot.manifest.stats.edges.toLocaleString()} calls</span>
+              </div>
+
+              {statsHover && (
+                <div className="cm-pop absolute right-0 top-9 z-50 w-64 rounded-xl p-3 text-left space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Snapshot Metrics
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Files scanned</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.files.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Symbols (defs/classes)</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.symbols.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>Call edges (links)</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--text)' }}>
+                      {snapshot.manifest.stats.edges.toLocaleString()}
+                    </span>
+                  </div>
+                  {snapshot.manifest.git.commit && (
+                    <div className="flex justify-between text-xs pt-1" style={{ borderTop: '1px solid var(--border)' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Git commit</span>
+                      <span className="font-mono-code" style={{ color: 'var(--accent)' }}>
+                        {snapshot.manifest.git.commit}
+                      </span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -384,6 +423,8 @@ export function App() {
             {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </button>
 
+          <div className="h-5 w-px mx-0.5" style={{ background: 'var(--border)' }} />
+
           {config?.static_mode ? (
             <span
               className="rounded-md px-2.5 py-1 font-mono-code text-[10px] font-medium uppercase tracking-wider"
@@ -393,17 +434,42 @@ export function App() {
               Static Snapshot
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setSyncAutoRun(false);
-                setSyncOpen(true);
-              }}
-              className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Sync
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => updateRoute({ tab: 'config' })}
+                style={
+                  route.tab === 'config'
+                    ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
+                    : undefined
+                }
+                className="cm-btn inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium"
+                title="Configuration, rules & ignore patterns"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Config</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeployOpen(true)}
+                className="cm-btn inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium"
+                title="Export & deploy snapshot to Vercel / Netlify / Pages"
+              >
+                <Rocket className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Deploy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSyncAutoRun(false);
+                  setSyncOpen(true);
+                }}
+                className="cm-btn-accent inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Sync
+              </button>
+            </div>
           )}
         </div>
       </header>
@@ -575,6 +641,15 @@ export function App() {
               setSyncOpen(true);
             }
           }}
+        />
+      )}
+
+      {config && !config.static_mode && (
+        <DeployModal
+          open={deployOpen}
+          manifest={snapshot?.manifest ?? null}
+          llmStatus={config.llm_status}
+          onClose={() => setDeployOpen(false)}
         />
       )}
     </div>
