@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "caliprx"
-version = "0.1.7"
+version = "0.1.8"
 description = "Zero-coupling N-ary call-tree explorer, file/folder doc map, inline @meta provenance tracker, LLM architecture guide, and docstring validator."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -46,10 +46,10 @@ caliprx = "caliprx.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["caliprx", "scanner"]
-artifacts = ["caliprx/web_dist/**"]
+artifacts = ["caliprx/web_dist/**", "caliprx/templates/**"]
 
 [tool.hatch.build.targets.sdist]
-artifacts = ["caliprx/web_dist/**"]
+artifacts = ["caliprx/web_dist/**", "caliprx/templates/**"]
 exclude = [
   "/web/node_modules",
   "/web/public/static-data",

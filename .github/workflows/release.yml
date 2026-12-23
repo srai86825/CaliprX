@@ -29,10 +29,12 @@ jobs:
           npm ci
           npm run build
 
-      - name: Bundle prebuilt UI into Python package
+      - name: Bundle prebuilt UI and prompt templates into Python package
         run: |
-          rm -rf caliprx/web_dist
+          rm -rf caliprx/web_dist caliprx/templates
           cp -r web/dist caliprx/web_dist
+          mkdir -p caliprx/templates
+          cp AGENT_RULES.md ANNOTATE_PROMPT.md config.example.json .docignore.example caliprx/templates/
 
       - name: Set up uv & Python
         uses: astral-sh/setup-uv@v5
@@ -42,7 +44,7 @@ jobs:
       - name: Build Python wheel and sdist
         run: |
           uv build
-          python3 -c "import zipfile, glob; whl=glob.glob('dist/*.whl')[0]; z=zipfile.ZipFile(whl); names=z.namelist(); assert 'caliprx/web_dist/index.html' in names, f'Missing bundled UI in {whl}!'; print('Verified bundled UI inside', whl, len(names), 'entries')"
+          python3 -c "import zipfile, glob; whl=glob.glob('dist/*.whl')[0]; z=zipfile.ZipFile(whl); names=z.namelist(); required=['caliprx/web_dist/index.html','caliprx/templates/ANNOTATE_PROMPT.md','caliprx/templates/AGENT_RULES.md','caliprx/templates/config.example.json','caliprx/templates/.docignore.example']; missing=[r for r in required if r not in names]; assert not missing, f'Missing bundled files in {whl}: {missing}'; print('Verified bundled UI & templates inside', whl, len(names), 'entries')"
 
       - name: Create prebuilt standalone zip for GitHub Release
         if: startsWith(github.ref, 'refs/tags/')

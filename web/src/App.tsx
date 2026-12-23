@@ -643,6 +643,13 @@ export function App() {
             report={snapshot.validation}
             filter={route.vfilter}
             expandedFile={route.vfile}
+            repoName={config?.name || snapshot.manifest.repo_name}
+            targetPath={config?.static_mode ? null : config?.target_path || snapshot.manifest.target_path}
+            profile={snapshot.manifest.profile}
+            profileLabel={snapshot.manifest.profile_label}
+            gitBranch={snapshot.manifest.git.branch}
+            gitCommit={snapshot.manifest.git.commit}
+            staticMode={Boolean(config?.static_mode)}
             onFilterChange={(vfilter) => updateRoute({ vfilter })}
             onExpandedFileChange={(vfile) => updateRoute({ vfile }, true)}
             onPreviewFile={(path) => setPreviewFilePath(path)}

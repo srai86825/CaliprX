@@ -85,6 +85,21 @@ def _make_handler(config_path: Path, dist_dir: Path):
             qs = parse_qs(parsed.query)
 
             try:
+                if path == "/api/prompts":
+                    root = Path(__file__).resolve().parent.parent
+                    tpl_dir = root / "caliprx" / "templates"
+                    def _read_tpl(filename: str) -> str:
+                        for cand in (tpl_dir / filename, root / filename):
+                            if cand.exists():
+                                return cand.read_text(encoding="utf-8")
+                        return ""
+                    return self._send_json({
+                        "annotate_prompt": _read_tpl("ANNOTATE_PROMPT.md"),
+                        "agent_rules": _read_tpl("AGENT_RULES.md"),
+                        "config_example": _read_tpl("config.example.json"),
+                        "docignore_example": _read_tpl(".docignore.example"),
+                    })
+
                 if path == "/api/config":
                     if not config_path.exists():
                         return self._send_json({

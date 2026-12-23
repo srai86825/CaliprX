@@ -182,3 +182,14 @@ export async function exportSiteBundle(
     body: JSON.stringify({ versions: versions || null }),
   });
 }
+
+export interface BundledPrompts {
+  annotate_prompt: string;
+  agent_rules: string;
+  config_example: string;
+  docignore_example: string;
+}
+
+export async function fetchBundledPrompts(): Promise<BundledPrompts> {
+  return fetchJson<BundledPrompts>('/api/prompts');
+}

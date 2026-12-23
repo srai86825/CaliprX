@@ -6,6 +6,7 @@ Commands:
     caliprx sync            Scan repository, create versioned UUID snapshot, run validator
     caliprx validate        Audit docstrings & @meta annotations
     caliprx guide           Generate structured LLM Architecture Handbook
+    caliprx prompts         Inspect, print, or write bundled ANNOTATE_PROMPT.md & AGENT_RULES.md
     caliprx export          Export deployable static site (prebuilt UI + static-data/)
 """
 
@@ -27,6 +28,24 @@ from scanner.guide_generator import generate_guide
 from scanner.server import _make_handler
 from scanner.sync import _collect_paths, load_config, run_sync, scan_repository
 from scanner.validator import build_validation_report, format_validation_summary
+
+
+TEMPLATE_FILES = {
+    "annotate": "ANNOTATE_PROMPT.md",
+    "rules": "AGENT_RULES.md",
+    "config": "config.example.json",
+    "docignore": ".docignore.example",
+}
+
+
+def _find_template(filename: str) -> Path:
+    pkg_tpl = Path(__file__).resolve().parent / "templates" / filename
+    if pkg_tpl.exists():
+        return pkg_tpl
+    repo_tpl = Path(__file__).resolve().parent.parent / filename
+    if repo_tpl.exists():
+        return repo_tpl
+    return pkg_tpl
 
 
 def _find_ui_dist() -> Path:
@@ -161,6 +180,48 @@ def _cmd_guide(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_prompts(args: argparse.Namespace) -> int:
+    if args.print_name:
+        filename = TEMPLATE_FILES[args.print_name]
+        p = _find_template(filename)
+        if not p.exists():
+            print(f"Error: bundled template not found: {filename}", file=sys.stderr)
+            return 1
+        print(p.read_text(encoding="utf-8"), end="")
+        return 0
+
+    if args.write:
+        out_dir = Path(args.out).expanduser().resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        keys = list(TEMPLATE_FILES.keys()) if args.all else ["annotate", "rules"]
+        written = []
+        for k in keys:
+            filename = TEMPLATE_FILES[k]
+            src = _find_template(filename)
+            if not src.exists():
+                print(f"Warning: template not found: {filename}", file=sys.stderr)
+                continue
+            dst = out_dir / filename
+            shutil.copy2(src, dst)
+            written.append(str(dst))
+        print(f"Wrote {len(written)} file(s) to {out_dir}:")
+        for w in written:
+            print(f"  - {w}")
+        return 0
+
+    print("Bundled CaliprX prompt & template files:")
+    for key, filename in TEMPLATE_FILES.items():
+        status = "available" if _find_template(filename).exists() else "missing"
+        print(f"  {key:<10} {filename:<22} ({status})")
+    print()
+    print("Usage:")
+    print("  uvx caliprx prompts --write              # writes ANNOTATE_PROMPT.md & AGENT_RULES.md to ./.caliprx/")
+    print("  uvx caliprx prompts --write --all        # also writes config.example.json & .docignore.example")
+    print("  uvx caliprx prompts --print annotate     # prints ANNOTATE_PROMPT.md to stdout")
+    print("  uvx caliprx prompts --print rules        # prints AGENT_RULES.md to stdout")
+    return 0
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     cfg_path = _resolve_config_path(args.config, args.dir)
     if not cfg_path.exists():
@@ -236,6 +297,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_guide.add_argument("--version", "-v", default=None, help="Snapshot UUID or ID (defaults to latest)")
     p_guide.set_defaults(func=_cmd_guide)
 
+    p_prompts = sub.add_parser("prompts", parents=[common], help="Print or write bundled ANNOTATE_PROMPT.md & AGENT_RULES.md")
+    p_prompts.add_argument("--print", dest="print_name", choices=list(TEMPLATE_FILES.keys()), default=None, help="Print a template to stdout")
+    p_prompts.add_argument("--write", action="store_true", help="Write prompt/template files to --out directory")
+    p_prompts.add_argument("--all", action="store_true", help="With --write, also write config.example.json and .docignore.example")
+    p_prompts.add_argument("--out", "-o", default=".caliprx", help="Output directory for --write (default: ./.caliprx)")
+    p_prompts.set_defaults(func=_cmd_prompts)
+
     p_exp = sub.add_parser("export", parents=[common], help="Export ready-to-deploy static site (UI + snapshot data)")
     p_exp.add_argument("--out", "-o", default="caliprx-site", help="Output directory (default: ./caliprx-site)")
     p_exp.add_argument("--version", "-v", action="append", help="Specific snapshot UUID/ID (repeatable)")
@@ -250,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
 
     # Allow bare `caliprx` (with optional --config/--dir) to default to `serve`
-    known_cmds = {"serve", "sync", "validate", "guide", "export", "-h", "--help", "-V", "--version"}
+    known_cmds = {"serve", "sync", "validate", "guide", "prompts", "export", "-h", "--help", "-V", "--version"}
     if not raw_argv or raw_argv[0] not in known_cmds:
         raw_argv = ["serve", *raw_argv]
 

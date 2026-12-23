@@ -12,6 +12,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 caliprx/web_dist/
+caliprx/templates/
 caliprx-site/
 *.egg-info/
 

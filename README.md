@@ -38,6 +38,7 @@ uvx caliprx sync            # Create a new versioned snapshot + run validator
 uvx caliprx sync -p full-repo -n "Before refactor"
 uvx caliprx validate        # Audit missing docstrings / @meta
 uvx caliprx guide           # Generate structured LLM Architecture Handbook
+uvx caliprx prompts --write # Write bundled ANNOTATE_PROMPT.md & AGENT_RULES.md to ./.caliprx/
 uvx caliprx export          # Output deployable static site -> ./caliprx-site/
 ```
 
