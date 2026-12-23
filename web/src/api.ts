@@ -56,7 +56,13 @@ export async function getVersions(): Promise<VersionIndex> {
   if (isStaticMode()) {
     return fetchJson<VersionIndex>('/static-data/versions/index.json');
   }
-  return fetchJson<VersionIndex>('/api/versions');
+  try {
+    return await fetchJson<VersionIndex>('/api/versions');
+  } catch {
+    const idx = await fetchJson<VersionIndex>('/static-data/versions/index.json');
+    detectedStaticMode = true;
+    return idx;
+  }
 }
 
 export async function loadSnapshot(versionId: string): Promise<SnapshotBundle> {

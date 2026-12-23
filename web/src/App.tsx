@@ -91,7 +91,10 @@ export function App() {
     let cancelled = false;
     async function boot() {
       try {
-        const [cfg, idx] = await Promise.all([getConfig(), getVersions()]);
+        // Resolve config FIRST so static-mode detection completes before calling getVersions()
+        const cfg = await getConfig();
+        if (cancelled) return;
+        const idx = await getVersions();
         if (cancelled) return;
         setConfig(cfg);
         setVersionIndex(idx);
