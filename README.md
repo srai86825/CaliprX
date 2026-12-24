@@ -6,6 +6,14 @@
 
 <p align="center"><strong>Reclaim your mental model of any codebase.</strong></p>
 
+<p align="center">
+  <a href="https://caliprx.saurabhrai.dev/">Website</a> ·
+  <a href="https://caliprx.saurabhrai.dev/docs">Docs</a> ·
+  <a href="https://caliprx.saurabhrai.dev/docs#deploy">Deploy Safely</a> ·
+  <a href="https://pypi.org/project/caliprx/">PyPI</a> ·
+  <a href="https://github.com/srai86825/CaliprX/releases">Releases</a>
+</p>
+
 `CaliprX` turns standard Python docstrings, optional inline `@meta` tags, and static AST call graphs into an interactive, shareable workspace:
 
 - **Interactive N-ary Call Tree Canvas** — Pan/zoom dot-grid canvas with typed `params → returnType` nodes, automatic multi-row grid packing for wide fan-outs (`4×6` grid instead of 7,000px strips), dynamic min/max zoom & clamped pan bounds, ancestor pass-through filtering, and a zero-shift **Outline** view toggle.

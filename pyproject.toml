@@ -37,7 +37,8 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/srai86825/CaliprX"
+Homepage = "https://caliprx.saurabhrai.dev/"
+Documentation = "https://caliprx.saurabhrai.dev/docs"
 Repository = "https://github.com/srai86825/CaliprX"
 Issues = "https://github.com/srai86825/CaliprX/issues"
 
